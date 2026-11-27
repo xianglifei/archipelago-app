@@ -848,7 +848,7 @@ export type CardStatus = 'todo' | 'running' | 'review' | 'done'
 /** 看板卡片(cards 表行 + 读时聚合的派生态与线程摘要) */
 export interface BoardCard {
   id: string
-  /** 展示短号(卡-N):建卡分配,单调递增不复用 */
+  /** 展示短号(QD-N):建卡分配,单调递增不复用 */
   seq: number
   /** 岛主手写标题;空=展示取正文首行(displayTitle 已兜底,全空由渲染端显示「未命名卡片」) */
   title: string

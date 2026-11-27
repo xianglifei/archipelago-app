@@ -9,7 +9,7 @@ import type { CardStatus } from '@shared/types'
 export const CARDS_DDL = `
   CREATE TABLE IF NOT EXISTS cards (
     id TEXT PRIMARY KEY,              -- uuid
-    seq INTEGER NOT NULL,             -- 展示短号(卡-N),建卡分配,单调递增不复用
+    seq INTEGER NOT NULL,             -- 展示短号(QD-N),建卡分配,单调递增不复用
     title TEXT NOT NULL DEFAULT '',   -- 手写标题;''=展示取正文首行
     body TEXT NOT NULL DEFAULT '',    -- 正文;执行时作为任务会话首条消息
     bot_id TEXT,                      -- 指派居民;NULL=未指派(执行前必须指派)

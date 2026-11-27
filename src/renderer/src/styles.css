@@ -7891,17 +7891,40 @@ a {
   flex-shrink: 0;
   white-space: nowrap;
 }
-.kanban-done-toggle {
-  border: none;
-  background: none;
+/* 已完成折叠行(2026-11-19 走查):默认只留一行「标题+完成时间」,点行展开成完整卡 */
+.kanban-done-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
   font-size: 12px;
-  color: var(--muted);
-  text-align: left;
-  padding: 2px 6px 8px;
-  cursor: pointer;
-}
-.kanban-done-toggle:hover {
   color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.kanban-done-row:hover {
+  border-color: var(--accent);
+}
+.kanban-done-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kanban-done-row-time {
+  flex: none;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
 }
 .kanban-empty {
   flex: 1;
