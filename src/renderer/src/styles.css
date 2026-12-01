@@ -6340,6 +6340,28 @@ a {
   gap: var(--qmark-gap);
 }
 
+/* 居民抽屉窄容器浮窗右缘对齐(2026-12-01 走查修复):.qmark::after 定宽 250px、从图标处向右展开,
+   设置面板宽放得下;抽屉内容区仅约 286px,图标位置 + 250 常溢出右缘——hover 时被 overflow-y:auto
+   的滚动容器横向裁掉一段,且 visibility:hidden 的隐藏态伪元素仍占滚动溢出区域,常驻撑出一条
+   水平滚动条。改为右缘对齐宿主行右缘、向左展开:定位祖先从 .qmark(图标)换成宿主行
+   (图标改 static、宿主行挂 relative),宿主行须撑满行宽(field-label 本身块级;
+   qmark-host 的 inline-flex 在抽屉内覆盖为 flex)。垂直定位不变(bottom/top 的 100%
+   参照包含块,从图标高度换成行高,朝向语义一致) */
+.drawer .field-label:has(> .qmark),
+.drawer .qmark-host {
+  position: relative;
+  display: flex;
+}
+
+.drawer .qmark {
+  position: static;
+}
+
+.drawer .qmark::after {
+  left: auto;
+  right: 0;
+}
+
 /* 设置面板标签规格定标(2026-11-09):面板内所有字段/小节标签(岛名/称呼/语言/工作过程/设备/版本)
    统一 13px 深色,与套餐页小节头一致;.field-label 全局规格(12px 灰)服务面板外的表单,不动 */
 .settings-panel .field-label,

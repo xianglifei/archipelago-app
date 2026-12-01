@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarClock,
   CalendarX2,
+  CircleHelp,
   CircleMinus,
   ChevronDown,
   ExternalLink,
@@ -271,7 +272,18 @@ export default function BotProfileDrawer({
           </div>
           <div className="perm-desc">{permissions(t).find((p) => p.id === permission)?.desc}</div>
 
-          <label className="field-label">{t('profile.workspace')}</label>
+          {/* 工作区说明收进问号浮窗(2026-12-01 走查,仿设置页 .qmark 标准件):表单中部宿主默认朝上开 */}
+          <label className="field-label">
+            {t('profile.workspace')}
+            <span
+              className="qmark"
+              data-tip={t('profile.workspaceHint')}
+              tabIndex={0}
+              aria-label={t('profile.workspaceHint')}
+            >
+              <CircleHelp size={13} />
+            </span>
+          </label>
           <div className="workspace-row">
             <input className="input" value={workspacePath} onChange={(e) => setWorkspacePath(e.target.value)} />
             <button className="btn ghost" onClick={() => void pickWorkspace()}>
@@ -284,9 +296,6 @@ export default function BotProfileDrawer({
             >
               <ExternalLink size={14} /> {t('profile.open')}
             </button>
-          </div>
-          <div className="perm-desc">
-            {t('profile.workspaceHint')}
           </div>
 
           <div className="drawer-actions">
@@ -413,9 +422,19 @@ function SkillsTab({ bot }: { bot: Bot }) {
 
   return (
     <div className="skills-panel">
-      <p className="modal-lead">
+      {/* 页题+说明浮窗(2026-12-01 走查):导语降为标题行,工具vs技能的关系收进问号浮窗;
+          内容顶行宿主朝下开(qmark-down),朝上会被抽屉滚动容器上缘裁掉——同 MemoryPanel 先例 */}
+      <label className="field-label card-section-title qmark-host">
         {t('profile.skillsLead')}
-      </p>
+        <span
+          className="qmark qmark-down"
+          data-tip={t('profile.skillsTip')}
+          tabIndex={0}
+          aria-label={t('profile.skillsTip')}
+        >
+          <CircleHelp size={13} />
+        </span>
+      </label>
       <div className="skill-pack">
         <button
           className="skill-pack-head"
@@ -546,7 +565,19 @@ function FilesTab({ bot }: { bot: Bot }) {
 
   return (
     <div className="files-panel">
-      <p className="modal-lead">{t('profile.filesLead')}</p>
+      {/* 页题+说明浮窗(2026-12-01 走查):交互说明(点行打开/右上角开文件夹)收进问号浮窗,
+          同技能页 qmark-down;空态引导(filesEmptyHint)保持可见不收 */}
+      <label className="field-label card-section-title qmark-host">
+        {t('profile.filesTitle')}
+        <span
+          className="qmark qmark-down"
+          data-tip={t('profile.filesLead')}
+          tabIndex={0}
+          aria-label={t('profile.filesLead')}
+        >
+          <CircleHelp size={13} />
+        </span>
+      </label>
       <div className="file-list">
         {files.map((f) => (
           <div
@@ -653,10 +684,26 @@ function TasksTab({ bot }: { bot: Bot }) {
 
   return (
     <div className="tasks-panel">
-      <p className="modal-lead">
-        {t('profile.tasksLead', { count: active.length })}
-      </p>
-      {tasks.length === 0 && <p className="perm-desc">{t('profile.tasksEmpty')}</p>}
+      {/* 页题+说明浮窗(2026-12-01 走查):「查看定时任务。」废话导语删除,创建入口/不开机不跑
+          收进问号浮窗;空态在「暂无定时任务」下补引导(原孤儿词条 tasksEmptyHint 转正,
+          与文件空态 filesEmpty+filesEmptyHint 同款) */}
+      <label className="field-label card-section-title qmark-host">
+        {t('profile.tasksTitle')}
+        <span
+          className="qmark qmark-down"
+          data-tip={t('profile.tasksTip')}
+          tabIndex={0}
+          aria-label={t('profile.tasksTip')}
+        >
+          <CircleHelp size={13} />
+        </span>
+      </label>
+      {tasks.length === 0 && (
+        <>
+          <p className="perm-desc">{t('profile.tasksEmpty')}</p>
+          <p className="perm-desc">{t('profile.tasksEmptyHint')}</p>
+        </>
+      )}
       {taskError && <p className="profile-action-error" role="alert">{taskError}</p>}
       {active.length > 0 && (
         <div className="task-list">
