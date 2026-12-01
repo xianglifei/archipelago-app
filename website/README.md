@@ -24,7 +24,7 @@ website/
 └── README.md
 ```
 
-「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。三页 header 导航与页脚布局共享同源 CSS 口径(wrap 1160/96、三联导航选择器),改导航样式须三页同步。
+「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。三页 header 导航与页脚布局共享同源 CSS 口径(wrap 1160/96、三联导航选择器),改导航样式须三页同步。导航五项(2026-12-01 起):首页/新功能/文档(docs 外链)/开源仓库(GitHub 外链,插在文档与下载之间)/下载(nav-cta);外链均同窗口直跳,不加 target。五项比四项宽,窄屏防溢出:≤480px 收 padding 8px/min-width 36px,≤340px 再收 padding 5px/字号 11px(320-768 实测均收进视口)。
 
 ## 本地预览
 
@@ -73,6 +73,9 @@ node scripts/website-extract-assets.mjs   # 第三步:拆出外置图片,恢复�
 
 ## 待办（2026-11-03 部署后遗留）
 
+0. 导航五项与归档模板的差异（2026-12-01 登记）：线上导航已是五项（首页/新功能/文档/开源仓库/下载），
+   归档 `editable/source/page.template.html` 的 nav 仍是两项旧版（首页+下载）——归档不追平部署版，
+   若日后从归档重建三页，重建前须以 `website/` 部署版为准补齐导航（whatsnew 页的「下载」还需补 nav-cta）。
 1. ~~Mac 安装包 URL~~ **已机制化**：下载按钮已指向当前正式版 DMG（v1.2.4），
    且 `npm run release` 发 stable 时自动更新+重新部署（`scripts/website-deploy.mjs`）。
    注意：不要再用归档包的 `download-config.json`+重建来配 Mac 链接——那条路会把按钮还原成

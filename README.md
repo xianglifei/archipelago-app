@@ -11,6 +11,7 @@
   &nbsp;·&nbsp; <a href="https://qundao.app/download"><strong>下载</strong></a>
   &nbsp;·&nbsp; <a href="https://docs.qundao.app"><strong>文档</strong></a>
   &nbsp;·&nbsp; <a href="https://qundao.app">官网</a>
+  &nbsp;·&nbsp; <a href="https://github.com/xianglifei/archipelago-app">GitHub</a>
   &nbsp;·&nbsp; <a href="./CHANGELOG.md">更新日志</a>
   &nbsp;·&nbsp; Apache-2.0
 </p>
