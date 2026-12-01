@@ -440,25 +440,27 @@ export default function SkillCenter() {
     <section className="skill-center" aria-label={t('skills.title')}>
       <header className="skc-head">
         <h1>{t('skills.title')}</h1>
+        <div className="skc-tabbar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'official'}
+            className={`skc-tab ${tab === 'official' ? 'active' : ''}`}
+            onClick={() => setTab('official')}
+          >
+            {t('skills.tabOfficial')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'island'}
+            className={`skc-tab ${tab === 'island' ? 'active' : ''}`}
+            onClick={() => setTab('island')}
+          >
+            {t('skills.tabIsland')}
+          </button>
+        </div>
       </header>
-      <div className="skc-tabbar" role="tablist">
-        <button
-          role="tab"
-          aria-selected={tab === 'official'}
-          className={`skc-tab ${tab === 'official' ? 'active' : ''}`}
-          onClick={() => setTab('official')}
-        >
-          {t('skills.tabOfficial')}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'island'}
-          className={`skc-tab ${tab === 'island' ? 'active' : ''}`}
-          onClick={() => setTab('island')}
-        >
-          {t('skills.tabIsland')} <span className="skc-tab-n">{islandRows.length}</span>
-        </button>
-      </div>
 
       {tab === 'official' ? (
         <div className="skc-pane">
