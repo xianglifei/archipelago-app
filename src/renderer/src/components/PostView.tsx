@@ -76,7 +76,7 @@ export default function PostView() {
   const [note, setNote] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   // 现代双栏邮局(2026-12-01):左侧按人/岛聚合筛选,右侧展示往来信件流(来信左/去信右)
-  // null=未手动选(默认选中最近来往第一位);'__all__'=全部信件
+  // null=尚未定选(overview 到达后钉住「最近来往第一位」,见下方 effect);之后为用户点选的 peerIsland
   const [selectedPeer, setSelectedPeer] = useState<string | null>(null)
   const flowRef = useRef<HTMLDivElement>(null)
   // 进页补拉在途(#28):本地为空时以此区分「正在收取信件」与「真的没有信」
@@ -228,6 +228,19 @@ export default function PostView() {
     [letters, activePeer]
   )
   const showSplit = !!overview?.islandUid && (!empty || contacts.length > 0)
+
+  // 把「当前会话」钉在 selectedPeer 上(首次加载定选最近来往第一位;选中项被删后重新钉住):
+  // 输入岛常驻、收件人即当前会话,不钉的话一封新来信重排列表就会把输入岛的目标会话在用户脚下换掉
+  useEffect(() => {
+    if (activePeer !== null && selectedPeer !== activePeer) setSelectedPeer(activePeer)
+  }, [selectedPeer, activePeer])
+
+  // 切换会话时清空草稿、附件与写信错误:草稿是整页共享的一份,不清的话给 A 打了一半的信会原样带给 B
+  useEffect(() => {
+    setDraft('')
+    setDraftAtts([])
+    setComposeError(null)
+  }, [activePeer])
 
   // 新内容或切换左侧联系人时滚动到底(对话式正序流)
   useEffect(() => {

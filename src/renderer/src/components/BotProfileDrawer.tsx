@@ -176,14 +176,20 @@ export default function BotProfileDrawer({
     [commitPatch, t]
   )
 
+  // 卸载时冲刷:经 ref 取最新的 flushTextDraft。不能把它直接放进依赖数组——它随 onChanged / t 的引用
+  // 变化而变化(MainScreen 传入的 onChanged 是内联箭头函数),父组件每次重渲染(消息流式输出时每秒多次)
+  // 都会触发一遍 cleanup,等于在输入中途把半截名字存进库,与上面「绝不在输入中途触发保存」的约定相悖
+  const flushDraftRef = useRef(flushTextDraft)
+  flushDraftRef.current = flushTextDraft
+
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      flushTextDraft(false)
+      flushDraftRef.current(false)
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current)
     }
-  }, [flushTextDraft])
+  }, [])
 
   // 0.9.2 自走查(D3):切换居民时面板与页签保持稳定,仅刷新内容——
   // 切走前冲刷上一位居民已修改但尚未失焦的文本,避免丢失或串写
