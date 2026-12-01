@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bird,
   Briefcase,
@@ -57,6 +57,28 @@ const CARD_ICONS: Record<string, typeof Sparkles> = {
 
 function cardIcon(name: string): typeof Sparkles {
   return CARD_ICONS[name] ?? Sparkles
+}
+
+/** 目录卡片应用图标:有 iconUrl 展示官方 App 图标(加载失败自动回落渐变实底 lucide 徽章) */
+function CatalogAppIcon({ card, size = 'card' }: { card: OfficialSkillCard; size?: 'card' | 'modal' }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [card.iconUrl])
+  const Icon = cardIcon(card.icon)
+  const cls = size === 'modal' ? 'skc-appicon skc-appicon-modal' : 'skc-appicon'
+  if (card.iconUrl && !failed) {
+    return (
+      <span className={`${cls} has-img`}>
+        <img src={card.iconUrl} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      </span>
+    )
+  }
+  return (
+    <span className={cls} style={{ '--skc-c': card.color } as CSSProperties}>
+      <Icon size={size === 'modal' ? 20 : 19} strokeWidth={2.1} />
+    </span>
+  )
 }
 
 /** 一句话描述:默认最多三行收起,超出显示「展开全文」文字链接,展开后约八行高带滚动 */
@@ -150,7 +172,10 @@ function OfficialModal({
           <X size={15} />
         </button>
         <div className="skc-mhead">
-          <h3>{card.name}</h3>
+          <div className="skc-mhead-title">
+            <CatalogAppIcon card={card} size="modal" />
+            <h3>{card.name}</h3>
+          </div>
           <button className="skc-mbtn" disabled={installed || busy} onClick={install}>
             {installed ? (
               <>
@@ -478,15 +503,12 @@ export default function SkillCenter() {
                 </div>
                 <div className="skc-grid">
                   {cards.map((c) => {
-                    const Icon = cardIcon(c.icon)
                     const isConnector = c.transport === 'http' || c.transport === 'stdio'
                     const installed = isConnector ? installedConnectorNames.has(c.name) : installedOfficial.has(c.name)
                     return (
                       <button className="skc-card" key={c.name} onClick={() => setModalCard(c)}>
                         <span className="skc-card-row">
-                          <span className="skc-appicon" style={{ color: c.color }}>
-                            <Icon size={18} />
-                          </span>
+                          <CatalogAppIcon card={c} />
                           <span className="skc-card-name">{c.name}</span>
                           {installed && (
                             <span className="skc-pill">
