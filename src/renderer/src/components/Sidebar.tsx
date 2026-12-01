@@ -92,6 +92,8 @@ export default function Sidebar({
   const [hiddenIds, setHiddenIds] = useState<string[]>([])
   const [hiddenOpen, setHiddenOpen] = useState(false)
   const [previews, setPreviews] = useState<ConversationPreview[]>([])
+  // 侧栏胶囊筛选(2026-12-01 UI 升级):全部 / 对话(居民+群聊) / 任务(任务会话)
+  const [filter, setFilter] = useState<'all' | 'chat' | 'task'>('all')
   // 任务行内联改名(2026-11-06):Enter 保存 / Esc 与失焦取消
   const [renaming, setRenaming] = useState<{ id: string; value: string; original: string } | null>(null)
 
@@ -429,6 +431,12 @@ export default function Sidebar({
     .filter((x): x is { label: string; count: number; go: () => void } => x !== null)
   const askTotal = askEntries.reduce((sum, it) => sum + it.count, 0)
   const askFirst = askEntries[0]
+  const filteredItems =
+    filter === 'all'
+      ? visibleItems
+      : filter === 'task'
+        ? visibleItems.filter((it) => it.kind === 'task')
+        : visibleItems.filter((it) => it.kind !== 'task')
 
   return (
     <aside className="sidebar">
@@ -491,9 +499,45 @@ export default function Sidebar({
         </button>
       )}
 
-      <nav className="bot-list">{visibleItems.map((item) => row(item))}</nav>
+      <div className="sidebar-filters" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === 'all'}
+          className={`sidebar-filter-pill ${filter === 'all' ? 'active' : ''}`}
+          onClick={() => setFilter('all')}
+        >
+          {t('sidebar.filterAll')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === 'chat'}
+          className={`sidebar-filter-pill ${filter === 'chat' ? 'active' : ''}`}
+          onClick={() => setFilter('chat')}
+        >
+          {t('sidebar.filterChat')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === 'task'}
+          className={`sidebar-filter-pill ${filter === 'task' ? 'active' : ''}`}
+          onClick={() => setFilter('task')}
+        >
+          {t('sidebar.filterTasks')}
+        </button>
+      </div>
 
-      {hiddenItems.length > 0 && (
+      <nav className="bot-list">
+        {filteredItems.length > 0 ? (
+          filteredItems.map((item) => row(item))
+        ) : filter === 'task' ? (
+          <div className="sidebar-filter-empty">{t('sidebar.filterEmptyTasks')}</div>
+        ) : null}
+      </nav>
+
+      {filter !== 'task' && hiddenItems.length > 0 && (
         <div className="hidden-dms">
           <button className="hidden-dms-head" onClick={() => setHiddenOpen((open) => !open)}>
             <ChevronRight size={13} className={`hidden-chevron ${hiddenOpen ? 'open' : ''}`} />
