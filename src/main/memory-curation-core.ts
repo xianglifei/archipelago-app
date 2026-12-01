@@ -58,26 +58,31 @@ export function parseCuration(content: string): { proposals: CurationProposal[];
       done = true
       continue
     }
-    const parts = line.split('|')
-    const head = parts[0]
-    if (head === 'MERGE' && parts.length === 3) {
-      const nums = parts[1]!
+    const firstBar = line.indexOf('|')
+    const secondBar = firstBar >= 0 ? line.indexOf('|', firstBar + 1) : -1
+    if (firstBar < 0 || secondBar < 0) {
+      invalid.push(line)
+      continue
+    }
+    const head = line.slice(0, firstBar)
+    const middle = line.slice(firstBar + 1, secondBar)
+    // 正文/理由从第二个 | 之后取完整余串,允许内容本身包含 |(命令管道/表格/选项表达等)
+    const tail = line.slice(secondBar + 1).trim()
+    if (head === 'MERGE') {
+      const nums = middle
         .split(/[,，、\s]+/)
         .map((s) => Number.parseInt(s, 10))
         .filter((n) => Number.isInteger(n) && n > 0)
       const uniq = [...new Set(nums)]
-      const text = parts[2]!.trim()
-      if (uniq.length >= 2 && text) proposals.push({ kind: 'merge', lines: uniq, text })
+      if (uniq.length >= 2 && tail) proposals.push({ kind: 'merge', lines: uniq, text: tail })
       else invalid.push(line)
-    } else if (head === 'SUPERSEDE' && parts.length === 3) {
-      const n = Number.parseInt(parts[1]!, 10)
-      const text = parts[2]!.trim()
-      if (Number.isInteger(n) && n > 0 && text) proposals.push({ kind: 'supersede', line: n, text })
+    } else if (head === 'SUPERSEDE') {
+      const n = Number.parseInt(middle, 10)
+      if (Number.isInteger(n) && n > 0 && tail) proposals.push({ kind: 'supersede', line: n, text: tail })
       else invalid.push(line)
-    } else if (head === 'REJECT' && parts.length === 3) {
-      const n = Number.parseInt(parts[1]!, 10)
-      const reason = parts[2]!.trim()
-      if (Number.isInteger(n) && n > 0 && reason) proposals.push({ kind: 'reject', line: n, reason })
+    } else if (head === 'REJECT') {
+      const n = Number.parseInt(middle, 10)
+      if (Number.isInteger(n) && n > 0 && tail) proposals.push({ kind: 'reject', line: n, reason: tail })
       else invalid.push(line)
     } else {
       invalid.push(line)
@@ -103,7 +108,16 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
   const invalid: string[] = []
   let changed = 0
 
-  const untouchedTexts = new Set(entries.map((e) => e.text))
+  /** 检查候选新文本是否会与「本提案以外仍存活的条目(含未动原文与前序提案新文本)」重复 */
+  const wouldDuplicate = (text: string, excludeLines: number[]): boolean => {
+    const excluded = new Set(excludeLines)
+    for (const line of kept) {
+      if (excluded.has(line)) continue
+      const cur = mergedInto.get(line) ?? byLine.get(line)!.text
+      if (cur === text) return true
+    }
+    return false
+  }
 
   const describe = (p: CurationProposal): string =>
     p.kind === 'merge' ? `MERGE|${p.lines.join(',')}|${p.text.slice(0, 40)}` : p.kind === 'supersede' ? `SUPERSEDE|${p.line}|${p.text.slice(0, 40)}` : `REJECT|${p.line}|${p.reason.slice(0, 40)}`
@@ -122,7 +136,7 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
     }
     if (p.kind === 'merge') {
       const text = p.text.slice(0, CURATION_TEXT_CAP)
-      if (untouchedTexts.has(text)) {
+      if (wouldDuplicate(text, affectLines)) {
         invalid.push(describe(p))
         continue
       }
@@ -136,7 +150,7 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
       changed += affectLines.length
     } else if (p.kind === 'supersede') {
       const text = p.text.slice(0, CURATION_TEXT_CAP)
-      if (untouchedTexts.has(text)) {
+      if (wouldDuplicate(text, affectLines)) {
         invalid.push(describe(p))
         continue
       }

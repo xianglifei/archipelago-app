@@ -108,9 +108,10 @@ export function curationRead(scope: string): MemoryEntry[] {
   return toApi(readScope(scope))
 }
 
-/** 整理作业写回整理后的条目集(整文件重写,与 writeScope 同一通道) */
+/** 整理作业写回整理后的条目集(整文件重写,与 writeScope 同一通道,并广播通知打开中的记忆面板刷新) */
 export function curationWrite(scope: string, entries: { date: string; text: string }[]): void {
   writeScope(scope, entries)
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(EV.MemoryChanged)
 }
 
 /** 整理作业归档:被合并/替换/剔除的旧条目追加进 {scope}.history.md(程序写,模型不写) */

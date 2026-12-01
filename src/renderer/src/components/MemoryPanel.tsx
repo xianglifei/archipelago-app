@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleHelp, Plus, X } from 'lucide-react'
 import type { MemoryState } from '@shared/types'
-import { api } from '../api'
+import { api, onMemoryChanged } from '../api'
 import OwnerProfileTab from './OwnerProfileTab'
 import { useTranslation } from '../i18n'
 
@@ -28,7 +28,12 @@ export default function MemoryPanel({
   const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
-    api.memoryList().then(setState).catch((err) => setError(err instanceof Error ? err.message : String(err)))
+    const load = (): void => {
+      api.memoryList().then(setState).catch((err) => setError(err instanceof Error ? err.message : String(err)))
+    }
+    load()
+    // 夜间记忆整理等后台写入完成时静默刷新
+    return onMemoryChanged(load)
   }, [])
 
   // 居民档案里的面板刻意保持挂载、只换 fixedScopes(切居民):scope 还停在上一位的 id 就会

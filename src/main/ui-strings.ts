@@ -64,7 +64,22 @@ const ZH: Dict = {
     '5. 清理:git -C {{repoRoot}} worktree remove {{worktree}}(要求工作树干净,失败就说明并停下),再 git -C {{repoRoot}} branch -d {{branch}};最后移除的是你自己的工作目录,之后不必再跑命令;\n' +
     '6. 用一两句话汇报:合入了哪个分支、合并提交、分支是否已删、未尽事项。',
   boardCardUntitled: '未命名卡片',
-  boardTurnFailed: '这一轮没有跑成,进会话看原因。'
+  boardTurnFailed: '这一轮没有跑成,进会话看原因。',
+  boardCardNotFound: '卡片不存在',
+  boardCardLockedEdit: '卡片已经执行过,正文与工作目录不能再改;标题与指派不受限。',
+  boardBotNotFound: '居民不存在',
+  boardCardDoneCannotRun: '卡片已完成;先撤销完成,再重新执行。',
+  boardCardStarting: '这张卡正在启动,稍候。',
+  boardCardNeedAssignee: '先给卡片指派一位居民,才能执行。',
+  boardCardDefaultThreadTitle: '看板卡片',
+  boardCardThreadClosed: '这个任务会话已经结束;卡片保留,但不能再执行。',
+  boardCardTurnRunning: '这一轮还在跑,等它结束再执行。',
+  boardCardWorkdirNote: '看板卡的工作目录绑定没有通过:{{reason}}在卡片上重新执行,或点任务头部的工作目录标签重新绑定。',
+  boardCardWorkdirFailed: '工作目录绑定没有通过:{{reason}}',
+  boardCardAlreadyDone: '卡片已经是完成状态。',
+  boardCardAlreadyFinishing: '这张卡正在收尾,稍候。',
+  boardCardWaitTurnToFinish: '这一轮还在跑,等它结束再完成。',
+  boardCardInterrupted: '上次执行没有跑起来(可能中途退出了应用),重新执行即可。'
 }
 
 const EN: Dict = {
@@ -125,7 +140,24 @@ const EN: Dict = {
     '5. Clean up: git -C {{repoRoot}} worktree remove {{worktree}} (requires a clean worktree; if it fails, stop and explain), then git -C {{repoRoot}} branch -d {{branch}}; this removes your own working directory, no more commands after it;\n' +
     '6. Report in a sentence or two: which branch it merged into, the merge commit, whether the branch was deleted, anything left over.',
   boardCardUntitled: 'Untitled card',
-  boardTurnFailed: 'The last turn failed; open the session to see why.'
+  boardTurnFailed: 'The last turn failed; open the session to see why.',
+  boardCardNotFound: 'Card not found.',
+  boardCardLockedEdit:
+    'This card has already been run. Its body and working directory can no longer be edited; title and assignee can still be changed.',
+  boardBotNotFound: 'Resident not found.',
+  boardCardDoneCannotRun: 'This card is already done. Undo done before running it again.',
+  boardCardStarting: 'This card is already starting. Please wait.',
+  boardCardNeedAssignee: 'Assign a resident to this card before running it.',
+  boardCardDefaultThreadTitle: 'Board card',
+  boardCardThreadClosed: 'This task session has ended. The card is kept, but it can no longer be run.',
+  boardCardTurnRunning: 'A turn is still running. Wait for it to finish before running again.',
+  boardCardWorkdirNote:
+    'Working directory binding for this board card did not succeed: {{reason}} Run the card again or click the working directory badge in the task header to rebind.',
+  boardCardWorkdirFailed: 'Working directory binding failed: {{reason}}',
+  boardCardAlreadyDone: 'This card is already marked as done.',
+  boardCardAlreadyFinishing: 'This card is already wrapping up. Please wait.',
+  boardCardWaitTurnToFinish: 'A turn is still running. Wait for it to finish before marking done.',
+  boardCardInterrupted: 'The previous run did not start (the app may have exited mid-way). Run it again.'
 }
 
 /** 取当前界面语言的一条主进程文案 */

@@ -27,19 +27,38 @@ function rowOf(id: string): CardRow | null {
   return (getDb().prepare('SELECT * FROM cards WHERE id = ?').get(id) as CardRow | undefined) ?? null
 }
 
-/** 短号分配:max+1(单进程 SQLite 事务内,无并发问题;需求 §13-5 记了多窗口时的改法) */
+/** 短号分配:结合 meta 持久计数器与表内最大值取 max+1,删掉最新卡后也不会复用旧编号 */
 function nextSeq(): number {
   const row = getDb().prepare('SELECT MAX(seq) AS m FROM cards').get() as { m: number | null }
-  return (row.m ?? 0) + 1
+  const stored = metaGet<number>('kanban.lastSeq')
+  const next = Math.max(row.m ?? 0, typeof stored === 'number' && Number.isFinite(stored) ? stored : 0) + 1
+  metaSet('kanban.lastSeq', next)
+  return next
+}
+
+interface BoardCardContext {
+  activeKeys: ReturnType<typeof activeTurnKinds>
+  pending: ReturnType<typeof pendingApprovalsByThread>
+  threads: Map<string, { title: string; status: string }>
+}
+
+/** 批量查线程摘要(供 listCards 消除 N+1 单行查询) */
+function threadSummaryMap(threadIds: string[]): Map<string, { title: string; status: string }> {
+  const map = new Map<string, { title: string; status: string }>()
+  if (threadIds.length === 0) return map
+  const placeholders = threadIds.map(() => '?').join(',')
+  const rows = getDb()
+    .prepare(`SELECT id, title, status FROM task_threads WHERE id IN (${placeholders})`)
+    .all(...threadIds) as { id: string; title: string; status: string }[]
+  for (const r of rows) map.set(r.id, { title: r.title, status: r.status })
+  return map
 }
 
 /** 读时聚合:持久行 + 内存快照(回合注册表/挂起审批)+ 线程摘要 → BoardCard */
-function toBoardCard(row: CardRow): BoardCard {
-  const activeKeys = activeTurnKinds()
-  const pending = pendingApprovalsByThread()
-  const thread = row.thread_id ? getTaskThread(row.thread_id) : null
-  const threadActive = !!row.thread_id && activeKeys.has(`task:${row.thread_id}`)
-  const pendingCount = row.thread_id ? (pending.get(row.thread_id) ?? 0) : 0
+function toBoardCard(row: CardRow, ctx: BoardCardContext): BoardCard {
+  const thread = row.thread_id ? (ctx.threads.get(row.thread_id) ?? null) : null
+  const threadActive = !!row.thread_id && ctx.activeKeys.has(`task:${row.thread_id}`)
+  const pendingCount = row.thread_id ? (ctx.pending.get(row.thread_id) ?? 0) : 0
   return {
     id: row.id,
     seq: row.seq,
@@ -66,15 +85,28 @@ function toBoardCard(row: CardRow): BoardCard {
 
 function boardCardOf(id: string): BoardCard {
   const row = rowOf(id)
-  if (!row) throw new Error('卡片不存在')
-  return toBoardCard(row)
+  if (!row) throw new Error(uiStr('boardCardNotFound'))
+  const thread = row.thread_id ? getTaskThread(row.thread_id) : null
+  const threads = new Map<string, { title: string; status: string }>()
+  if (row.thread_id && thread) threads.set(row.thread_id, { title: thread.title, status: thread.status })
+  return toBoardCard(row, {
+    activeKeys: activeTurnKinds(),
+    pending: pendingApprovalsByThread(),
+    threads
+  })
 }
 
 // ---- CRUD ----
 
 export function listCards(): BoardCard[] {
   const rows = getDb().prepare('SELECT * FROM cards ORDER BY seq DESC').all() as CardRow[]
-  return rows.map(toBoardCard)
+  const threadIds = [...new Set(rows.map((r) => r.thread_id).filter((id): id is string => !!id))]
+  const ctx: BoardCardContext = {
+    activeKeys: activeTurnKinds(),
+    pending: pendingApprovalsByThread(),
+    threads: threadSummaryMap(threadIds)
+  }
+  return rows.map((row) => toBoardCard(row, ctx))
 }
 
 export function createCard(input: CardInput): BoardCard {
@@ -93,13 +125,13 @@ export function createCard(input: CardInput): BoardCard {
 
 export function updateCard(id: string, input: CardInput): BoardCard {
   const row = rowOf(id)
-  if (!row) throw new Error('卡片不存在')
+  if (!row) throw new Error(uiStr('boardCardNotFound'))
   // 护栏(需求 §6.2):执行过的卡禁改正文与工作目录——历史首条消息是正文快照,
   // 绑定是线程资产;标题与指派不受限。换目录走会话头部 chip 既有出口(换绑开新代次)
   if (row.thread_id && (input.body !== row.body || input.workdirPath !== row.workdir_path)) {
-    throw new Error('卡片已经执行过,正文与工作目录不能再改;标题与指派不受限。')
+    throw new Error(uiStr('boardCardLockedEdit'))
   }
-  if (input.botId && !getBot(input.botId)) throw new Error('居民不存在')
+  if (input.botId && !getBot(input.botId)) throw new Error(uiStr('boardBotNotFound'))
   getDb()
     .prepare('UPDATE cards SET title = ?, body = ?, bot_id = ?, workdir_path = ?, updated_at = ? WHERE id = ?')
     .run(input.title.trim(), input.body, input.botId, input.workdirPath, nowIso(), id)
@@ -125,25 +157,28 @@ const runChains = new Set<string>()
  */
 export function runCard(id: string, sender: WebContents): CardActionResult {
   const row = rowOf(id)
-  if (!row) return { ok: false, message: '卡片不存在' }
-  if (row.done_at) return { ok: false, message: '卡片已完成;先撤销完成,再重新执行。' }
-  if (runChains.has(id)) return { ok: false, message: '这张卡正在启动,稍候。' }
-  if (!row.bot_id || !getBot(row.bot_id)) return { ok: false, message: '先给卡片指派一位居民,才能执行。' }
+  if (!row) return { ok: false, message: uiStr('boardCardNotFound') }
+  if (row.done_at) return { ok: false, message: uiStr('boardCardDoneCannotRun') }
+  if (runChains.has(id)) return { ok: false, message: uiStr('boardCardStarting') }
+  if (!row.bot_id || !getBot(row.bot_id)) return { ok: false, message: uiStr('boardCardNeedAssignee') }
   let threadId = row.thread_id
   if (!threadId) {
     // 首次执行:建线程 + 手改标题钉住(手动改名永不覆盖,恰好抢在首轮自动起名之前;需求 §6.3)
     const thread = createTaskThread(row.bot_id)
-    renameTaskThread(thread.id, displayTitleOf(row.title, row.body) || bodyFirstLine(row.body) || '看板卡片')
+    renameTaskThread(
+      thread.id,
+      displayTitleOf(row.title, row.body) || bodyFirstLine(row.body) || uiStr('boardCardDefaultThreadTitle')
+    )
     getDb().prepare('UPDATE cards SET thread_id = ?, updated_at = ? WHERE id = ?').run(thread.id, nowIso(), id)
     threadId = thread.id
     broadcastCards()
   } else {
     const thread = getTaskThread(threadId)
     if (!thread || thread.status !== 'open') {
-      return { ok: false, message: '这个任务会话已经结束;卡片保留,但不能再执行。' }
+      return { ok: false, message: uiStr('boardCardThreadClosed') }
     }
     if (activeTurnKinds().has(`task:${threadId}`)) {
-      return { ok: false, message: '这一轮还在跑,等它结束再执行。' }
+      return { ok: false, message: uiStr('boardCardTurnRunning') }
     }
   }
   runChains.add(id)
@@ -177,7 +212,7 @@ async function runChain(id: string, threadId: string, sender: WebContents): Prom
     if (!row) return
     const bot = row.bot_id ? getBot(row.bot_id) : null
     if (!bot) {
-      failCard(id, '居民不存在')
+      failCard(id, uiStr('boardBotNotFound'))
       return
     }
     if (row.workdir_path && !getTaskThread(threadId)?.workdirPath) {
@@ -188,13 +223,15 @@ async function runChain(id: string, threadId: string, sender: WebContents): Prom
           session.id,
           'assistant',
           '',
-          `看板卡的工作目录绑定没有通过:${outcome.message}在卡片上重新执行,或点任务头部的工作目录标签重新绑定。`,
+          uiStr('boardCardWorkdirNote', { reason: outcome.message }),
           false,
           'note'
         )
-        failCard(id, `工作目录绑定没有通过:${outcome.message}`)
+        failCard(id, uiStr('boardCardWorkdirFailed', { reason: outcome.message }))
         return
       }
+      // 绑定授权等待期间若卡已被删,不再幽灵启动回合
+      if (!rowOf(id)) return
     }
     getDb()
       .prepare('UPDATE cards SET last_run_started_at = ?, error = NULL, updated_at = ? WHERE id = ?')
@@ -252,29 +289,33 @@ export function cardsPrefsGet(): CardsPrefs & { finishPromptDefault: string } {
           : legacyPrompt !== null
             ? 'prompt'
             : 'smart',
-    // 旧版空串=关闭两段式,已由 finishMode 承接;存储层归一为 null=默认
-    finishPrompt: legacyPrompt === '' ? null : legacyPrompt,
+    // 旧版空串=关闭两段式,已由 finishMode 承接;存储层纯空白同样归一为 null=默认,防发空消息
+    finishPrompt: legacyPrompt === null || legacyPrompt.trim() === '' ? null : legacyPrompt,
     finishPromptDefault: uiStr('boardFinishPromptDefault')
   }
 }
 
-/** 改偏好(部分补丁,只动给到的键);finishPrompt 传 null=恢复默认(存 null 与未设置同读) */
+/** 改偏好(部分补丁,只动给到的键);finishPrompt 传 null/纯空白=恢复默认(存 null 与未设置同读) */
 export function cardsPrefsSet(patch: Partial<CardsPrefs>): CardsPrefs {
   if (patch.viewMode === 'board' || patch.viewMode === 'list') metaSet('kanban.viewMode', patch.viewMode)
   if (typeof patch.doneCollapsed === 'boolean') metaSet('kanban.doneCollapsed', patch.doneCollapsed)
   if (patch.finishMode === 'none' || patch.finishMode === 'prompt' || patch.finishMode === 'smart') {
     metaSet('kanban.finishMode', patch.finishMode)
   }
-  if (patch.finishPrompt !== undefined) metaSet('kanban.finishPrompt', patch.finishPrompt)
+  if (patch.finishPrompt !== undefined) {
+    const normalized = patch.finishPrompt === null || patch.finishPrompt.trim() === '' ? null : patch.finishPrompt
+    metaSet('kanban.finishPrompt', normalized)
+  }
   const fresh = cardsPrefsGet()
   return { viewMode: fresh.viewMode, doneCollapsed: fresh.doneCollapsed, finishMode: fresh.finishMode, finishPrompt: fresh.finishPrompt }
 }
 
 export async function cardDone(id: string, sender: WebContents): Promise<CardActionResult> {
   const row = rowOf(id)
-  if (!row) return { ok: false, message: '卡片不存在' }
-  if (row.done_at) return { ok: false, message: '卡片已经是完成状态。' }
-  if (runChains.has(id)) return { ok: false, message: '这张卡正在启动,稍候。' }
+  if (!row) return { ok: false, message: uiStr('boardCardNotFound') }
+  if (row.done_at) return { ok: false, message: uiStr('boardCardAlreadyDone') }
+  if (runChains.has(id)) return { ok: false, message: uiStr('boardCardStarting') }
+  if (row.finishing_since) return { ok: false, message: uiStr('boardCardAlreadyFinishing') }
   const thread = row.thread_id ? getTaskThread(row.thread_id) : null
   // 「完成之后」三档(走查拍板 2026-11-19,对齐 dsh),判定与拼装收口在 finishMessageOf;
   // 无线程/线程已结束/拼不出消息:一律直接完成
@@ -284,7 +325,7 @@ export async function cardDone(id: string, sender: WebContents): Promise<CardAct
     return { ok: true, message: '' }
   }
   if (activeTurnKinds().has(`task:${row.thread_id}`)) {
-    return { ok: false, message: '这一轮还在跑,等它结束再完成。' }
+    return { ok: false, message: uiStr('boardCardWaitTurnToFinish') }
   }
   const bot = getBot(thread.botId)
   if (!bot) {
@@ -317,7 +358,7 @@ function directDone(id: string): void {
 /** 撤销完成:卡回「待审阅」;线程一律不动(不归档不清工作树,需求 P6) */
 export function undoneCard(id: string): BoardCard {
   const row = rowOf(id)
-  if (!row) throw new Error('卡片不存在')
+  if (!row) throw new Error(uiStr('boardCardNotFound'))
   getDb().prepare('UPDATE cards SET done_at = NULL, updated_at = ? WHERE id = ?').run(nowIso(), id)
   broadcastCards()
   return boardCardOf(id)
@@ -372,6 +413,6 @@ export function initKanban(): void {
     .prepare(
       'UPDATE cards SET error = ? WHERE thread_id IS NOT NULL AND last_run_started_at IS NULL AND done_at IS NULL AND error IS NULL'
     )
-    .run('上次执行没有跑起来(可能中途退出了应用),重新执行即可。')
+    .run(uiStr('boardCardInterrupted'))
   broadcastCards()
 }

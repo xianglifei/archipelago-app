@@ -36,6 +36,14 @@ describe('parseCuration:行协议解析', () => {
     expect(out.proposals).toEqual([{ kind: 'reject', line: 3, reason: '失效' }])
     expect(out.invalid).toHaveLength(4)
   })
+  it('正文或理由本身包含 | 时完整保留不误丢', () => {
+    const out = parseCuration('MERGE|1,2|常用命令: cat a | grep b\nREJECT|3|A | B 冲突')
+    expect(out.proposals).toEqual([
+      { kind: 'merge', lines: [1, 2], text: '常用命令: cat a | grep b' },
+      { kind: 'reject', line: 3, reason: 'A | B 冲突' }
+    ])
+    expect(out.invalid).toHaveLength(0)
+  })
 })
 
 describe('planCuration:提案校验与整理规划', () => {
@@ -98,6 +106,25 @@ describe('planCuration:提案校验与整理规划', () => {
     const out = planCuration(es, [], TODAY)
     expect(out.entries).toEqual(es)
     expect(out.changed).toBe(0)
+  })
+  it('合并保留其中一行原文合法;跨提案产出相同新文本拦截防重复', () => {
+    const es = entries(['喜欢 TypeScript', '喜欢 TypeScript 写前端', '喜欢早起'])
+    // 合并 1,2 并沿用第 1 行原文:不应因命中自身原文被判重复
+    const keepSelf = planCuration(es, [{ kind: 'merge', lines: [1, 2], text: '喜欢 TypeScript' }], TODAY)
+    expect(keepSelf.changed).toBe(2)
+    expect(keepSelf.entries.map((e) => e.text)).toEqual(['喜欢 TypeScript', '喜欢早起'])
+
+    // 两个 supersede 产出相同新文本:前者通过,后者因与前序新文本冲突被拦截
+    const dupNew = planCuration(
+      es,
+      [
+        { kind: 'supersede', line: 1, text: '统一表述' },
+        { kind: 'supersede', line: 2, text: '统一表述' }
+      ],
+      TODAY
+    )
+    expect(dupNew.changed).toBe(1)
+    expect(dupNew.invalid).toHaveLength(1)
   })
 })
 

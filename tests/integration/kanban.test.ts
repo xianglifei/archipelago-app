@@ -212,8 +212,18 @@ describe('看板:建卡与列表', () => {
     const a = createCard({ title: '', body: '攒着', botId: null, workdirPath: null })
     const r = runCard(a.id, fakeSender())
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('指派')
+    expect(r.message).toBe('boardCardNeedAssignee')
     expect(a.threadId).toBeNull()
+  })
+
+  it('删掉最新卡片后新建卡编号严格单调递增不复用', () => {
+    const a = createCard({ title: 'a', body: '', botId: null, workdirPath: null })
+    const b = createCard({ title: 'b', body: '', botId: null, workdirPath: null })
+    expect(a.seq).toBe(1)
+    expect(b.seq).toBe(2)
+    deleteCard(b.id)
+    const c = createCard({ title: 'c', body: '', botId: null, workdirPath: null })
+    expect(c.seq).toBe(3)
   })
 
   it('编辑卡:未执行可改正文;执行过禁改正文与目录,标题与指派不受限', () => {
@@ -409,7 +419,9 @@ describe('看板:偏好(第二批)', () => {
     cardsPrefsSet({ viewMode: 'board' })
     expect(cardsPrefsGet().doneCollapsed).toBe(false) // 未给到的键不动
 
-    // 恢复默认:finishPrompt 传 null 与未设置同读
+    // 恢复默认:finishPrompt 传 null 或纯空白均归一为 null
+    cardsPrefsSet({ finishPrompt: '   \n\t  ' })
+    expect(cardsPrefsGet().finishPrompt).toBeNull()
     cardsPrefsSet({ finishPrompt: null })
     expect(cardsPrefsGet().finishPrompt).toBeNull()
 
@@ -431,7 +443,7 @@ describe('看板:工作目录绑定失败与启动清理', () => {
     expect(r.ok).toBe(true)
     await waitUntil(() => cardOf(a.id)?.error != null)
     const card = cardOf(a.id)!
-    expect(card.error).toContain('工作目录绑定没有通过')
+    expect(card.error).toContain('boardCardWorkdirFailed')
     // 从未跑起来的失败不当「准备中」吊着:回待过目
     expect(card.status).toBe('review')
     expect(card.preparing).toBe(false)
@@ -461,7 +473,20 @@ describe('看板:工作目录绑定失败与启动清理', () => {
     const cb = cardOf(b.id)!
     expect(ca.finishing).toBe(false)
     expect(ca.status).toBe('review')
-    expect(cb.error).toContain('重新执行')
+    expect(cb.error).toBe('boardCardInterrupted')
     expect(cb.status).toBe('review')
+  })
+
+  it('cardDone 在 finishing_since 非空时拒绝重入', async () => {
+    const a = createCard({ title: '收尾重入', body: '正文', botId: 'bot-ava', workdirPath: null })
+    state.script = [{ content: '好的' }]
+    const r = runCard(a.id, fakeSender())
+    expect(r.ok).toBe(true)
+    await waitUntil(() => cardOf(a.id)?.lastRunEndedAt != null)
+
+    state.db!.prepare('UPDATE cards SET finishing_since = ? WHERE id = ?').run(new Date().toISOString(), a.id)
+    const dup = await cardDone(a.id, fakeSender())
+    expect(dup.ok).toBe(false)
+    expect(dup.message).toBe('boardCardAlreadyFinishing')
   })
 })

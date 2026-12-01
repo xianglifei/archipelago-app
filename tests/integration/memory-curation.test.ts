@@ -13,12 +13,16 @@ const DATA_ROOT = '/tmp/qd-memory-curation'
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   meta: new Map<string, unknown>(),
-  reply: 'DONE'
+  reply: 'DONE',
+  onChatOnce: null as (() => void) | null,
+  sentEvents: [] as string[]
 }))
 
 vi.mock('electron', () => ({
   app: { on: vi.fn() },
-  BrowserWindow: { getAllWindows: () => [] },
+  BrowserWindow: {
+    getAllWindows: () => [{ webContents: { send: (ch: string) => void state.sentEvents.push(ch) } }]
+  },
   Notification: class {},
   net: {},
   powerMonitor: { on: vi.fn() },
@@ -39,7 +43,10 @@ vi.mock('../../src/main/ui-language', () => ({
 }))
 vi.mock('../../src/main/space', () => ({ getSpace: () => ({ ownerName: '阿菲' }) }))
 vi.mock('../../src/main/llm', () => ({
-  chatOnce: vi.fn(async () => ({ content: state.reply })),
+  chatOnce: vi.fn(async () => {
+    state.onChatOnce?.()
+    return { content: state.reply }
+  }),
   llmCredentials: () => ({ baseUrl: 'https://llm.invalid', apiKey: 'synthetic-key' })
 }))
 
@@ -76,6 +83,8 @@ beforeEach(() => {
   state.db = freshDb()
   state.meta.clear()
   state.reply = 'DONE'
+  state.onChatOnce = null
+  state.sentEvents = []
 })
 
 describe('夜间记忆整理编排', () => {
@@ -166,5 +175,32 @@ describe('夜间记忆整理编排', () => {
     await tickMemoryCuration(new Date(2026, 11, 1, 6, 0))
     expect(curationEvents()).toHaveLength(1) // 没有新增事件
     expect(state.meta.get('memory.curation.dirty')).toBe('[]')
+  })
+
+  it('整理期间发生并发写入:放弃覆盖、不丢新记忆、保留脏标记', async () => {
+    addMemory('bot-cur', '旧条目甲')
+    addMemory('bot-cur', '旧条目乙')
+    state.reply = 'MERGE|1,2|旧条目合并'
+    state.onChatOnce = () => {
+      // 模拟 LLM 调用期间并发写入了一条新记忆
+      addMemory('bot-cur', '并发期间新写入的记忆')
+    }
+    await tickMemoryCuration(new Date(2026, 10, 19, 7, 0))
+    // 新写入的记忆完整保留,未被覆盖
+    expect(listMemory().bots[0]!.entries.map((e) => e.text)).toEqual(['旧条目甲', '旧条目乙', '并发期间新写入的记忆'])
+    expect(existsSync(join(DATA_ROOT, 'memory', 'bot-cur.history.md'))).toBe(false)
+    // 脏标记保留,等待下次整理;观测如实记 changed=0
+    expect(JSON.parse(state.meta.get('memory.curation.dirty') as string)).toContain('bot-cur')
+    expect(curationEvents()[0]!.detail).toMatchObject({ scope: 'bot-cur', changed: 0, archives: 0 })
+  })
+
+  it('模型输出有效提案后末尾惯性附带 DONE:提案正常落盘且观测一致', async () => {
+    addMemory('bot-cur', '保留条目')
+    addMemory('bot-cur', '待删条目')
+    state.reply = 'REJECT|2|已过期\nDONE'
+    await tickMemoryCuration(new Date(2026, 10, 19, 8, 0))
+    expect(listMemory().bots[0]!.entries.map((e) => e.text)).toEqual(['保留条目'])
+    expect(curationEvents()[0]!.detail).toMatchObject({ scope: 'bot-cur', changed: 1, archives: 1 })
+    expect(state.sentEvents).toContain('ev:memory:changed')
   })
 })

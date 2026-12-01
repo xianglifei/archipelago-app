@@ -63,6 +63,10 @@ export function onOwnerChanged(cb: () => void): () => void {
   return api.on(EV.OwnerChanged, () => cb())
 }
 
+export function onMemoryChanged(cb: () => void): () => void {
+  return api.on(EV.MemoryChanged, () => cb())
+}
+
 export function onSkillsChanged(cb: () => void): () => void {
   return api.on(EV.SkillsChanged, () => cb())
 }

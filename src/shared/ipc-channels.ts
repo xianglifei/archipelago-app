@@ -168,6 +168,8 @@ export const EV = {
   BotsChanged: 'ev:bots:changed',
   /** 岛主档案有变化(观察新增/档案管家整理/手动增删),打开中的档案抽屉静默重载 */
   OwnerChanged: 'ev:owner:changed',
+  /** 记忆清单有变化(夜间记忆整理落盘等),打开中的记忆面板静默重载 */
+  MemoryChanged: 'ev:memory:changed',
   GroupsChanged: 'ev:groups:changed',
   GroupUserAdded: 'ev:group:user-added',
   GroupDelta: 'ev:group:delta',

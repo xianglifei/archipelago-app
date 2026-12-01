@@ -86,8 +86,10 @@ function recordCurationEvent(summary: CurationSummary): void {
 
 // ---- 单 scope 整理 ----
 
-async function curateScope(scope: string, bot: Bot, now: Date): Promise<CurationSummary> {
+async function curateScope(scope: string, bot: Bot, now: Date): Promise<{ summary: CurationSummary; keepDirty: boolean }> {
   const all = curationRead(scope)
+  // 读盘快照:防 LLM 请求期间有并发增删记忆时全量写回覆盖新内容(TOCTOU)
+  const beforeSnapshot = JSON.stringify(all)
   // 超长清单只整理最近 CURATION_WINDOW 条,头部原样保留
   const head = all.slice(0, Math.max(0, all.length - CURATION_WINDOW))
   const shown = all.slice(-CURATION_WINDOW)
@@ -103,7 +105,7 @@ async function curateScope(scope: string, bot: Bot, now: Date): Promise<Curation
       { role: 'user', content: curationUserPrompt(shown) }
     ]
   })
-  const { proposals, done, invalid } = parseCuration(result.content)
+  const { proposals, invalid } = parseCuration(result.content)
   const outcome = planCuration(shown, proposals, localDateKey(now))
   const summary: CurationSummary = {
     scope,
@@ -111,10 +113,19 @@ async function curateScope(scope: string, bot: Bot, now: Date): Promise<Curation
     archives: outcome.archives.length,
     invalid: invalid.length + outcome.invalid.length
   }
-  if (done || outcome.changed === 0) return summary
+  // 无有效变更时直接结束(仅输出 DONE 时 proposals 为空,changed 亦为 0;
+  // 若模型输出有效提案后末尾惯性附带 DONE,仍正常落盘,避免丢提案且观测失真)
+  if (outcome.changed === 0) return { summary, keepDirty: false }
+  if (JSON.stringify(curationRead(scope)) !== beforeSnapshot) {
+    console.warn(`[memory-curation] ${scope} 整理期间发生并发变动,放弃本次覆盖(脏标记保留)`)
+    return {
+      summary: { scope, changed: 0, archives: 0, invalid: summary.invalid },
+      keepDirty: true
+    }
+  }
   curationWrite(scope, [...head, ...outcome.entries])
   curationArchive(scope, outcome.archives)
-  return summary
+  return { summary, keepDirty: false }
 }
 
 // ---- 触发与调度 ----
@@ -159,8 +170,8 @@ export async function tickMemoryCuration(now = new Date()): Promise<void> {
   metaSet(LAST_RUN_KEY, localDateKey(now))
   for (const { scope, bot } of jobs) {
     try {
-      const summary = await curateScope(scope, bot, now)
-      curationClearDirty(scope)
+      const { summary, keepDirty } = await curateScope(scope, bot, now)
+      if (!keepDirty) curationClearDirty(scope)
       recordCurationEvent(summary)
       console.log(`[memory-curation] ${scope}:改动 ${summary.changed} 行,归档 ${summary.archives} 条`)
     } catch (err) {
