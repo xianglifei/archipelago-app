@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Folder, FolderOpen, Play, Settings, SquareKanban, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, ChevronRight, Folder, FolderOpen, Settings, SquareKanban, X } from 'lucide-react'
 import type { BoardCard, Bot, CardActionResult, CardStatus } from '@shared/types'
 import { api, onCardsChanged, onThreadsChanged } from '../api'
 import ResidentAvatar from './ResidentAvatar'
@@ -132,26 +132,6 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
     if (ok && card.threadId) setHint(t('board.doneHint'))
   }
 
-  /** 非待办卡跳会话(会话已归档给轻提示);列表视图所有非待办行共用(无展开概念) */
-  function gotoSession(card: BoardCard): void {
-    if (card.threadId && !card.threadArchived) onOpenTask(card.threadId)
-    else setHint(t('board.sessionEnded'))
-  }
-
-  /** 点卡片主体(2026-11-19 走查拍板):待办卡弹编辑器(未执行才有得编辑);
-   *  进行中/待审阅直接带去会话;已完成卡逐张展开/收起(仅看板已完成列) */
-  function openCard(card: BoardCard): void {
-    if (card.status === 'todo') {
-      setEditor({ card })
-      return
-    }
-    if (card.status === 'done') {
-      toggleDoneCard(card.id)
-      return
-    }
-    gotoSession(card)
-  }
-
   /** 已完成卡展开/收起(手风琴单张,互不干扰) */
   function toggleDoneCard(id: string): void {
     setExpandedDone((prev) => {
@@ -168,7 +148,7 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
   }
 
   function renderBadges(card: BoardCard): ReactNode {
-    // 角标互斥链:未指派(待办)/ 准备中 > 收尾中 > 进行中(三点动效,复用 .thinking-dots);
+    // 角标互斥链:未指派(待办)/ 准备中 > 收尾中;「进行中」三点动画已移到动作排置灰按钮(2026-12-01 走查);
     // 「等你拍板」与「未成」在链外叠加(需求 §6.4)
     const items: {
       key: string
@@ -179,7 +159,6 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
     if (card.status === 'todo' && !card.botId) items.push({ key: 'unassigned', label: t('board.unassigned') })
     if (card.preparing) items.push({ key: 'preparing', label: t('board.badgePreparing') })
     else if (card.finishing) items.push({ key: 'finishing', label: t('board.badgeFinishing') })
-    else if (card.status === 'running') items.push({ key: 'running', label: t('board.colRunning'), dots: true })
     if (card.awaiting)
       items.push({
         key: 'awaiting',
@@ -211,40 +190,64 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
     )
   }
 
-  /** 状态行内动作簇(看板卡与列表行共用)。待审阅只留一枚实心「完成」
-   *  (2026-11-19 走查:去「再执行」,去图标前缀,对齐 dsh「唯一的实心控件是完成」约定) */
+  /** 状态行内动作簇(看板卡与列表行共用,2026-12-01 走查统一):四列一律两枚等宽——
+   *  左=入口(待办=编辑待办;其余三列=打开会话,会话归档后不给),右=各列专属动作
+   *  (执行 / 置灰「进行中」动画 / 实心「完成」 / 撤销完成)。点卡片本体一律无动作 */
   function renderActions(card: BoardCard): ReactNode {
     const busy = busyId === card.id
+    const openSession =
+      card.threadId && !card.threadArchived ? (
+        <button
+          type="button"
+          className="btn sm ghost"
+          onClick={() => card.threadId && onOpenTask(card.threadId)}
+        >
+          {t('board.openSession')}
+        </button>
+      ) : null
     return (
       <>
         {card.status === 'todo' && (
-          <button
-            type="button"
-            className="btn sm"
-            disabled={busy || !card.botId}
-            title={!card.botId ? t('board.unassigned') : ''}
-            onClick={() => void act(card.id, () => api.cardRun(card.id))}
-          >
-            <Play size={12} /> {t('board.run')}
-          </button>
+          <>
+            <button type="button" className="btn sm ghost" onClick={() => setEditor({ card })}>
+              {t('board.editTodo')}
+            </button>
+            <button
+              type="button"
+              className="btn sm ghost"
+              disabled={busy || !card.botId}
+              title={!card.botId ? t('board.unassigned') : ''}
+              onClick={() => void act(card.id, () => api.cardRun(card.id))}
+            >
+              {t('board.run')}
+            </button>
+          </>
+        )}
+        {card.status === 'running' && (
+          <>
+            {openSession}
+            {/* 「进行中」从胶囊角标移来:置灰按钮承接种子动画,与左侧等宽,纯展示不可点 */}
+            <button type="button" className="btn sm ghost" disabled aria-label={t('board.colRunning')}>
+              {t('board.colRunning')}
+              <span className="thinking-dots" aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+          </>
         )}
         {card.status === 'review' && (
-          <button type="button" className="btn sm primary" disabled={busy} onClick={() => void doneCard(card)}>
-            {t('board.done')}
-          </button>
+          <>
+            {openSession}
+            <button type="button" className="btn sm primary" disabled={busy} onClick={() => void doneCard(card)}>
+              {t('board.done')}
+            </button>
+          </>
         )}
         {card.status === 'done' && (
           <>
-            {/* 点已完成卡本体=展开/收起,进会话出口改显式(会话归档后不给) */}
-            {card.threadId && !card.threadArchived && (
-              <button
-                type="button"
-                className="btn sm ghost"
-                onClick={() => card.threadId && onOpenTask(card.threadId)}
-              >
-                {t('board.openSession')}
-              </button>
-            )}
+            {openSession}
             <button
               type="button"
               className="btn sm ghost"
@@ -256,7 +259,7 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
                   .catch((err) => window.alert(err instanceof Error ? err.message : String(err)))
               }
             >
-              <Undo2 size={12} /> {t('board.undone')}
+              {t('board.undone')}
             </button>
           </>
         )}
@@ -264,10 +267,10 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
     )
   }
 
-  function renderCard(card: BoardCard): ReactNode {
+  function renderCard(card: BoardCard, doneExpanded = false): ReactNode {
     const bot = botOf(card.botId)
     return (
-      <div key={card.id} className="kanban-card" onClick={() => openCard(card)}>
+      <div key={card.id} className="kanban-card">
         <div className="kanban-card-top">
           <span className="kanban-seq">{t('board.cardSeq', { seq: card.seq })}</span>
           {bot ? (
@@ -279,47 +282,72 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
             <span className="kanban-assignee none">{t('board.unassigned')}</span>
           )}
         </div>
-        <div className="kanban-card-title">{card.displayTitle || t('board.unnamed')}</div>
+        <div className="kanban-card-title-row">
+          <div className="kanban-card-title">{card.displayTitle || t('board.unnamed')}</div>
+          {/* 已完成展开态:标题右侧收起钮(点卡本体无动作,2026-12-01 走查统一) */}
+          {doneExpanded && (
+            <button
+              type="button"
+              className="kanban-done-toggle"
+              aria-label={t('board.collapseCard')}
+              title={t('board.collapseCard')}
+              onClick={() => toggleDoneCard(card.id)}
+            >
+              <ChevronDown size={13} />
+            </button>
+          )}
+        </div>
         {card.body && <p className="kanban-card-body">{card.body}</p>}
         {renderBadges(card)}
         {card.error && <p className="kanban-card-error">{card.error}</p>}
         {card.threadId && card.threadArchived && <p className="kanban-card-note">{t('board.sessionEnded')}</p>}
-        {/* 动作排(阻止冒泡,不触发打开会话/编辑) */}
-        <div className="kanban-card-actions" onClick={(e) => e.stopPropagation()}>
-          {renderActions(card)}
-        </div>
+        <div className="kanban-card-actions">{renderActions(card)}</div>
       </div>
     )
   }
 
-  /** 已完成卡:默认折成一行「标题+完成时间」(2026-11-19 走查,对齐 dsh「折成一行标题」),
-   *  点行展开完整卡(进会话/撤销完成在展开态),再点收起;展开互不干扰 */
+  /** 已完成卡:默认折成一行「展开图标+标题+完成时间」,点图标展开完整卡,展开态标题右侧收起;
+   *  点行/卡本体无动作(2026-12-01 走查统一);展开互不干扰 */
   function renderDoneCard(card: BoardCard): ReactNode {
     if (!expandedDone.has(card.id)) {
       return (
-        <button
-          type="button"
-          key={card.id}
-          className="kanban-done-row"
-          onClick={() => toggleDoneCard(card.id)}
-          title={card.displayTitle || t('board.unnamed')}
-        >
+        <div key={card.id} className="kanban-done-row" title={card.displayTitle || t('board.unnamed')}>
+          <button
+            type="button"
+            className="kanban-done-toggle"
+            aria-label={t('board.expandCard')}
+            title={t('board.expandCard')}
+            onClick={() => toggleDoneCard(card.id)}
+          >
+            <ChevronRight size={13} />
+          </button>
           <span className="kanban-done-row-title">{card.displayTitle || t('board.unnamed')}</span>
           <span className="kanban-done-row-time">{formatTime(card.doneAt)}</span>
-        </button>
+        </div>
       )
     }
-    return renderCard(card)
+    return renderCard(card, true)
   }
 
-  function renderColumn(key: 'todo' | 'running' | 'review', title: string, list: BoardCard[]): ReactNode {
+  function renderColumn(
+    key: 'todo' | 'running' | 'review',
+    title: string,
+    list: BoardCard[],
+    emptyText: string,
+    footer?: ReactNode
+  ): ReactNode {
     return (
       <section className="kanban-col" key={key}>
         <div className="kanban-col-title">
           <span>{title}</span>
           <span>{list.length}</span>
         </div>
-        <div className="kanban-cards">{list.map(renderCard)}</div>
+        <div className="kanban-cards">
+          {/* 空列虚线框引导(2026-12-01 走查);已完成列不加(折叠行天然留白) */}
+          {list.length === 0 && <div className="kanban-col-empty">{emptyText}</div>}
+          {list.map((c) => renderCard(c))}
+          {footer}
+        </div>
       </section>
     )
   }
@@ -327,20 +355,24 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
   function renderListHead(key: SortKey, label: string): ReactNode {
     const active = sortKey === key
     return (
-      <button
-        type="button"
-        className={`kanban-th${active ? ' on' : ''}`}
-        onClick={() => {
-          if (active) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-          else {
-            setSortKey(key)
-            setSortDir('asc')
-          }
-        }}
-      >
-        {label}
-        {active && (sortDir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
-      </button>
+      // 排序按钮必须包在 th 里:裸 button 挂 tr 会被表格布局塞进匿名单元格,
+      // 匿名单元格吃不到 .kanban-list th 的 border-bottom,表头底线就断
+      <th>
+        <button
+          type="button"
+          className={`kanban-th${active ? ' on' : ''}`}
+          onClick={() => {
+            if (active) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+            else {
+              setSortKey(key)
+              setSortDir('asc')
+            }
+          }}
+        >
+          {label}
+          {active && (sortDir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+        </button>
+      </th>
     )
   }
 
@@ -350,7 +382,7 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
   function renderRow(card: BoardCard): ReactNode {
     const bot = botOf(card.botId)
     return (
-      <tr key={card.id} className="kanban-row" onClick={() => (card.status === 'todo' ? setEditor({ card }) : gotoSession(card))}>
+      <tr key={card.id} className="kanban-row">
         <td className="kanban-seq">{t('board.cardSeq', { seq: card.seq })}</td>
         <td className="kanban-cell-title">
           {card.displayTitle || t('board.unnamed')}
@@ -371,9 +403,7 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
         <td>{statusLabel(card.status)}</td>
         <td>{formatTime(card.lastRunStartedAt)}</td>
         <td>{formatTime(card.createdAt)}</td>
-        <td className="kanban-row-actions" onClick={(e) => e.stopPropagation()}>
-          {renderActions(card)}
-        </td>
+        <td className="kanban-row-actions">{renderActions(card)}</td>
       </tr>
     )
   }
@@ -412,16 +442,24 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
         </div>
       ) : viewMode === 'board' ? (
         <div className="kanban-board">
-          {renderColumn('todo', t('board.colTodo'), byCol.todo)}
-          {renderColumn('running', t('board.colRunning'), byCol.running)}
-          {renderColumn('review', t('board.colReview'), byCol.review)}
+          {renderColumn('todo', t('board.colTodo'), byCol.todo, t('board.emptyTodo'), (
+            /* 列底常驻新建(2026-12-01 走查):永远贴在最后一张卡下方,仅待办列 */
+            <button type="button" className="kanban-col-add" onClick={() => setEditor({ card: null })}>
+              + {t('board.newCard')}
+            </button>
+          ))}
+          {renderColumn('running', t('board.colRunning'), byCol.running, t('board.emptyRunning'))}
+          {renderColumn('review', t('board.colReview'), byCol.review, t('board.emptyReview'))}
           <section className="kanban-col">
             {/* 已完成列头与其他三列同款(左标题右数量);卡默认折成一行,点哪张展开哪张(2026-11-19 走查) */}
             <div className="kanban-col-title">
               <span>{t('board.colDone')}</span>
               <span>{byCol.done.length}</span>
             </div>
-            <div className="kanban-cards">{byCol.done.map(renderDoneCard)}</div>
+            <div className="kanban-cards">
+              {byCol.done.length === 0 && <div className="kanban-col-empty">{t('board.emptyDone')}</div>}
+              {byCol.done.map(renderDoneCard)}
+            </div>
           </section>
         </div>
       ) : (

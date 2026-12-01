@@ -2,6 +2,10 @@
 // statusOf 四列推导全矩阵(优先级)+ 展示标题兜底 + CARDS_DDL 源码契约
 // (幂等建表/线程索引/**状态不落列**——读时推导是设计契约,DDL 出现 status 列即漂移)。
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = join(__dirname, '..', '..')
 import { bodyFirstLine, CARDS_DDL, displayTitleOf, statusOf } from '../../src/main/kanban-core'
 
 /** 基线卡:全部持久事实为空(未指派未执行) */
@@ -81,5 +85,23 @@ describe('CARDS_DDL 源码契约(防漂移)', () => {
     for (const col of ['last_run_started_at', 'last_run_ended_at', 'finishing_since', 'done_at', 'error']) {
       expect(CARDS_DDL).toContain(col)
     }
+  })
+})
+
+describe('列表表头结构源码契约(防漂移)', () => {
+  // 2026-12-01 修复:排序按钮裸挂 <tr> 会被表格布局塞进匿名单元格,
+  // 匿名单元格吃不到 .kanban-list th 的 border-bottom,表头底线只剩居民/空白两小段
+  const view = readFileSync(join(ROOT, 'src/renderer/src/components/KanbanView.tsx'), 'utf8')
+  const headFn = view.slice(view.indexOf('function renderListHead'), view.indexOf('function renderRow'))
+
+  it('renderListHead 的排序按钮必须包在 th 里(否则表头底线断)', () => {
+    expect(headFn.indexOf('<th>')).toBeGreaterThanOrEqual(0)
+    expect(headFn.indexOf('<th>')).toBeLessThan(headFn.indexOf('<button'))
+  })
+
+  it('.kanban-th 负 margin 抵消 th padding,热区撑满单元格(与 th 包裹配套)', () => {
+    const css = readFileSync(join(ROOT, 'src/renderer/src/styles.css'), 'utf8')
+    const rule = css.slice(css.indexOf('.kanban-th {'), css.indexOf('}', css.indexOf('.kanban-th {')))
+    expect(rule).toContain('margin: -8px -12px')
   })
 })

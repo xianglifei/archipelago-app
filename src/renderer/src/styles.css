@@ -7796,12 +7796,37 @@ a {
   flex-direction: column;
   gap: 8px;
 }
+/* 空列虚线框引导(2026-12-01 走查):三列各配文案,已完成列不加 */
+.kanban-col-empty {
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  padding: 14px 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+  text-align: center;
+}
+/* 待办列底常驻新建按钮:虚线款与空态框同语言,hover 同折叠行只亮边 */
+.kanban-col-add {
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  background: none;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.kanban-col-add:hover {
+  border-color: var(--accent);
+}
 .kanban-card {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 9px 11px;
-  cursor: pointer;
   transition: border-color 0.15s;
 }
 .kanban-card:hover {
@@ -7828,6 +7853,15 @@ a {
 }
 .kanban-assignee.none {
   color: var(--muted);
+}
+.kanban-card-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.kanban-card-title-row .kanban-card-title {
+  flex: 1;
+  min-width: 0;
 }
 .kanban-card-title {
   font-size: 13px;
@@ -7886,12 +7920,14 @@ a {
   gap: 6px;
   margin-top: 8px;
 }
-/* 走查拍板:窄窗口动作按钮不折行——按钮不收缩、文字不换行 */
+/* 2026-12-01 走查:动作按钮平分整行、内容居中——两枚 ghost 挤在左下角难看;
+   单按钮状态(执行/完成)全宽居中,主操作更醒目。文字不换行防窄列溢出 */
 .kanban-card-actions .btn {
-  flex-shrink: 0;
+  flex: 1;
+  justify-content: center;
   white-space: nowrap;
 }
-/* 已完成折叠行(2026-11-19 走查):默认只留一行「标题+完成时间」,点行展开成完整卡 */
+/* 已完成折叠行(2026-12-01 走查统一):本体不可点,展开/收起走左侧图标钮 */
 .kanban-done-row {
   display: flex;
   align-items: center;
@@ -7906,11 +7942,24 @@ a {
   font-size: 12px;
   color: var(--text);
   text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s;
 }
-.kanban-done-row:hover {
-  border-color: var(--accent);
+.kanban-done-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.kanban-done-toggle:hover {
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.05);
 }
 .kanban-done-row-title {
   flex: 1 1 auto;
@@ -8025,9 +8074,7 @@ a {
 .kanban-list tbody tr:last-child td {
   border-bottom: none;
 }
-.kanban-list tbody tr {
-  cursor: pointer;
-}
+/* 点行无动作(2026-12-01 走查统一),hover 仅作扫读高亮 */
 .kanban-list tbody tr:hover {
   background: var(--soft);
 }
@@ -8036,6 +8083,8 @@ a {
   background: none;
   font-size: 12px;
   color: var(--muted);
+  /* 负 margin 抵消 th 的 8px 12px padding,热区撑满单元格,视觉位置与裸 button 时代一致 */
+  margin: -8px -12px;
   padding: 8px 12px;
   cursor: pointer;
   display: inline-flex;
@@ -8061,6 +8110,12 @@ a {
   margin-left: 6px;
 }
 .kanban-row-actions {
+  /* td 里裸排 inline 按钮会基线错位:图标 SVG 无文字基线拿盒底当基线,
+     带图标(撤销完成)与纯文字(打开会话)按钮一高一低;且 JSX 相邻元素无空白节点=零间距。
+     上 flex 居中+常规间距(2026-12-01 走查) */
+  display: flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
 }
 
