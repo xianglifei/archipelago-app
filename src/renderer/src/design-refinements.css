@@ -38,7 +38,7 @@
 .post-view { background: var(--bg); }
 .post-flow { min-height: 0; align-items: stretch; }
 .post-empty { flex-direction: column; gap: 12px; text-align: center; }
-.post-letter { box-sizing: border-box; width: fit-content; min-width: min(400px,50%); max-width: 50%; padding: 12px 14px; overflow-wrap: anywhere; }
+.post-letter { box-sizing: border-box; width: fit-content; min-width: min(360px, 60%); max-width: 72%; padding: 15px 18px; overflow-wrap: anywhere; }
 .post-letter.in { background: #fffdf6; }
 .post-letter.out { background: #fbfaf4; }
 .post-letter.system { align-self: flex-start; background: #f6f7f4; }

@@ -29,4 +29,17 @@ describe('渲染层 CSP 契约(静态)', () => {
       expect(fontSrc).toContain('data:')
     })
   }
+
+  it('index.html: img-src 放行 https://sea.qundao.app(技能中心云端品牌图标不被拦)', () => {
+    const html = readFileSync(join(ROOT, 'src/renderer/index.html'), 'utf8')
+    const m = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)
+    expect(m).not.toBeNull()
+    const csp = (m as RegExpMatchArray)[1]!
+    const imgSrc = csp
+      .split(';')
+      .map((d) => d.trim())
+      .find((d) => d.startsWith('img-src'))
+    expect(imgSrc).toBeDefined()
+    expect(imgSrc).toContain('https://sea.qundao.app')
+  })
 })

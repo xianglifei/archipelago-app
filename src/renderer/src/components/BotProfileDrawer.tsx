@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BellRing,
   ClipboardList,
@@ -27,7 +27,6 @@ import {
   Package,
   PackageOpen,
   PenLine,
-  Save,
   Search,
   Send,
   SquareTerminal,
@@ -44,17 +43,16 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Bot, BotCapability, BotFileEntry, BotPermission, BotSkillEntry, BotTask, ToolId } from '@shared/types'
-import { ARCHETYPES, getArchetype } from '@shared/archetypes'
+import { ARCHETYPES } from '@shared/archetypes'
 import { api, onSkillsChanged, onTasksChanged } from '../api'
 import ResidentAvatar from './ResidentAvatar'
 import AvatarEditModal from './AvatarEditModal'
 import { formatStamp } from '../utils/time'
 import { openFileSmart } from '../utils/open-file'
-import MemoryPanel from './MemoryPanel'
 import { useTranslation } from '../i18n'
 import { displayName, isEn } from '../i18n/localized'
 
-// 居民档案卡(M2.4):档案(信息/模型/人设/权限)+ 技能(实际拥有的工具)+ 文件(经手写过的文件)+ 任务(定时任务)+ 记忆 五个页签
+// 居民档案卡(M2.4):档案(信息/模型/人设/权限)+ 技能(实际拥有的工具)+ 文件(经手写过的文件)+ 定时(定时任务) 四个页签(记忆入口统一归 设置 → 记忆)
 // 送别入口在侧栏会话行「更多(⋯)」菜单,此处只做档案编辑
 // 权限两档(2026-10-27 重构):半自动=危险动作先问;全自动=自动审批,直接执行但留痕可回看
 type TFn = (key: string, opts?: Record<string, unknown>) => string
@@ -75,81 +73,154 @@ export default function BotProfileDrawer({
   onChanged: () => void
 }) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<'profile' | 'skills' | 'files' | 'tasks' | 'memory'>('profile')
+  const [tab, setTab] = useState<'profile' | 'skills' | 'files' | 'tasks'>('profile')
   const [name, setName] = useState(bot.name)
   const [role, setRole] = useState(bot.role)
   const [archetype, setArchetype] = useState(bot.archetype)
   const [permission, setPermission] = useState<BotPermission>(bot.permission)
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath)
-  const [saving, setSaving] = useState(false)
   const [editingAvatar, setEditingAvatar] = useState(false)
   const [savedFlash, setSavedFlash] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // 空名报错单独走行内(名字标题行右侧);与保存区全局 error 分开
+  // 空名报错单独走行内(名字标题行右侧);与全局 error 分开
   const [nameError, setNameError] = useState<string | null>(null)
 
-  // 0.9.2 自走查(D3):切换居民时面板与页签保持稳定,仅刷新内容——
-  // 编辑态随所选居民重置(页签 tab 故意不动,不然点谁都会跳回「档案」)
+  // 即时自动保存:选择类(性格/权限/挑目录)立即落库;文本类(名字/岗位/路径)只在失焦或非组合态回车时落库,
+  // 绝不在输入中途(如拼音/英文打一半)触发保存与界面刷新
+  const flashTimerRef = useRef<number | null>(null)
+  const saveSeqRef = useRef(0)
+  const mountedRef = useRef(true)
+  const savedRef = useRef({
+    botId: bot.id,
+    name: bot.name,
+    role: bot.role,
+    archetype: bot.archetype,
+    permission: bot.permission,
+    workspacePath: bot.workspacePath
+  })
+  const draftRef = useRef({
+    botId: bot.id,
+    name,
+    role,
+    archetype,
+    permission,
+    workspacePath
+  })
+  draftRef.current = { botId: bot.id, name, role, archetype, permission, workspacePath }
+
+  const showSavedFlash = useCallback((): void => {
+    if (!mountedRef.current) return
+    setSavedFlash(true)
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current)
+    flashTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current) setSavedFlash(false)
+    }, 1200)
+  }, [])
+
+  const commitPatch = useCallback(
+    async (
+      targetBotId: string,
+      patch: {
+        name?: string
+        role?: string
+        archetype?: string
+        permission?: BotPermission
+        workspacePath?: string
+      }
+    ): Promise<void> => {
+      if (Object.keys(patch).length === 0) return
+      const seq = ++saveSeqRef.current
+      if (mountedRef.current && draftRef.current.botId === targetBotId) setError(null)
+      try {
+        await api.botsUpdate(targetBotId, patch)
+        if (savedRef.current.botId === targetBotId) {
+          savedRef.current = { ...savedRef.current, ...patch }
+        }
+        onChanged()
+        if (seq === saveSeqRef.current && draftRef.current.botId === targetBotId) {
+          showSavedFlash()
+        }
+      } catch (err) {
+        if (!mountedRef.current || draftRef.current.botId !== targetBotId) return
+        const msg = err instanceof Error ? err.message : String(err)
+        // locale:protocol —— 匹配主进程中文错误前缀(居民世界文本保持中文,见双语方案 C 域)
+        if (msg.includes('名字是必填')) setNameError(t('profile.nameRequired'))
+        else setError(msg)
+      }
+    },
+    [onChanged, showSavedFlash, t]
+  )
+
+  const flushTextDraft = useCallback(
+    (restoreEmptyName = false): void => {
+      const d = draftRef.current
+      const s = savedRef.current
+      if (d.botId !== s.botId) return
+      const patch: { name?: string; role?: string; workspacePath?: string } = {}
+      if (d.name !== s.name) {
+        if (!d.name.trim()) {
+          if (restoreEmptyName && mountedRef.current) {
+            setName(s.name)
+            setNameError(null)
+          } else if (mountedRef.current) {
+            setNameError(t('profile.nameRequired'))
+          }
+        } else {
+          patch.name = d.name
+        }
+      }
+      if (d.role !== s.role) patch.role = d.role
+      if (d.workspacePath !== s.workspacePath) patch.workspacePath = d.workspacePath
+      if (Object.keys(patch).length > 0) void commitPatch(d.botId, patch)
+    },
+    [commitPatch, t]
+  )
+
+  // 卸载时冲刷:经 ref 取最新的 flushTextDraft。不能把它直接放进依赖数组——它随 onChanged / t 的引用
+  // 变化而变化(MainScreen 传入的 onChanged 是内联箭头函数),父组件每次重渲染(消息流式输出时每秒多次)
+  // 都会触发一遍 cleanup,等于在输入中途把半截名字存进库,与上面「绝不在输入中途触发保存」的约定相悖
+  const flushDraftRef = useRef(flushTextDraft)
+  flushDraftRef.current = flushTextDraft
+
   useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      flushDraftRef.current(false)
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current)
+    }
+  }, [])
+
+  // 0.9.2 自走查(D3):切换居民时面板与页签保持稳定,仅刷新内容——
+  // 切走前冲刷上一位居民已修改但尚未失焦的文本,避免丢失或串写
+  useEffect(() => {
+    if (savedRef.current.botId !== bot.id) flushTextDraft(false)
+    savedRef.current = {
+      botId: bot.id,
+      name: bot.name,
+      role: bot.role,
+      archetype: bot.archetype,
+      permission: bot.permission,
+      workspacePath: bot.workspacePath
+    }
     setName(bot.name)
     setRole(bot.role)
     setArchetype(bot.archetype)
     setPermission(bot.permission)
     setWorkspacePath(bot.workspacePath)
     setEditingAvatar(false)
+    setSavedFlash(false)
     setError(null)
     setNameError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id])
 
-  async function save(): Promise<void> {
-    // 0.9.2 自走查(D2):名字必填——删空不允许假「已保存」,要明确报错
-    if (!name.trim()) {
-      setNameError(t('profile.nameRequired'))
-      return
-    }
-    setSaving(true)
-    setError(null)
-    try {
-      // 只提交真正改过的字段(2026-11-06 codex 审查修复:此前全量提交,面板开着期间被后台
-      // 更新过的属性——如居民在对话里 update_resident 改了岗位——会被表单里的旧值盖回去)。
-      // 二轮评审:人设字段从档案页彻底去掉(不再展示/编辑);patch 不带 persona,
-      // 主进程保留库中既有值,居民人设的演化走对话(update_resident)
-      const patch: {
-        name?: string
-        role?: string
-        archetype?: string
-        permission?: BotPermission
-        workspacePath?: string
-      } = {}
-      if (name !== bot.name) patch.name = name
-      if (role !== bot.role) patch.role = role
-      if (archetype !== bot.archetype) patch.archetype = archetype
-      if (permission !== bot.permission) patch.permission = permission
-      if (workspacePath !== bot.workspacePath) patch.workspacePath = workspacePath
-      if (Object.keys(patch).length === 0) {
-        setSavedFlash(true)
-        setTimeout(() => setSavedFlash(false), 1200)
-        return
-      }
-      await api.botsUpdate(bot.id, patch)
-      setSavedFlash(true)
-      setTimeout(() => setSavedFlash(false), 1200)
-      onChanged()
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      // 数据层空名拒绝也归到行内,别落到性格下方的全局区
-      // locale:protocol —— 匹配主进程中文错误前缀(居民世界文本保持中文,见双语方案 C 域)
-      if (msg.includes('名字是必填')) setNameError(t('profile.nameRequired'))
-      else setError(msg)
-    } finally {
-      setSaving(false)
-    }
-  }
-
   async function pickWorkspace(): Promise<void> {
     const dir = await api.pickDirectory()
-    if (dir) setWorkspacePath(dir)
+    if (dir) {
+      setWorkspacePath(dir)
+      if (dir !== savedRef.current.workspacePath) void commitPatch(bot.id, { workspacePath: dir })
+    }
   }
 
   return (
@@ -185,33 +256,52 @@ export default function BotProfileDrawer({
           </div>
           <div className="chat-sub">{t('profile.movedIn', { date: bot.createdAt.slice(0, 10) })}</div>
         </div>
+        {savedFlash && <span className="drawer-saved-pill">{t('common.saved')}</span>}
         <button className="icon-btn ghost-btn sm" onClick={onClose} title={t('common.close')}>
           <X size={14} />
         </button>
       </div>
 
-      <div className="tabs">
-        <button className={`tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
+      <div className="tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'profile'}
+          className={`tab ${tab === 'profile' ? 'active' : ''}`}
+          onClick={() => setTab('profile')}
+        >
           {t('profile.tabProfile')}
         </button>
-        <button className={`tab ${tab === 'skills' ? 'active' : ''}`} onClick={() => setTab('skills')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'skills'}
+          className={`tab ${tab === 'skills' ? 'active' : ''}`}
+          onClick={() => setTab('skills')}
+        >
           {t('profile.tabSkills')}
         </button>
-        <button className={`tab ${tab === 'files' ? 'active' : ''}`} onClick={() => setTab('files')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'files'}
+          className={`tab ${tab === 'files' ? 'active' : ''}`}
+          onClick={() => setTab('files')}
+        >
           {t('profile.tabFiles')}
         </button>
-        <button className={`tab ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'tasks'}
+          className={`tab ${tab === 'tasks' ? 'active' : ''}`}
+          onClick={() => setTab('tasks')}
+        >
           {t('profile.tabTasks')}
-        </button>
-        <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => setTab('memory')}>
-          {t('profile.tabMemory')}
         </button>
       </div>
 
-      {tab === 'memory' ? (
-        /* 居民档案里只看 TA 自己的记忆(2026-11-09 走查):不再混入集体记忆/岛主档案,那两处归设置-记忆页 */
-        <MemoryPanel fixedScopes={[{ id: bot.id, label: t('profile.botMemory', { name: bot.name }) }]} />
-      ) : tab === 'skills' ? (
+      {tab === 'skills' ? (
         <SkillsTab bot={bot} />
       ) : tab === 'files' ? (
         <FilesTab bot={bot} />
@@ -219,58 +309,92 @@ export default function BotProfileDrawer({
         <TasksTab bot={bot} />
       ) : (
         <>
-          <div className="field-label-row">
-            <label className="field-label">{t('profile.name')}</label>
-            {/* 截图评审(v6 修订):空名报错就近放标题行右侧小字,不再落到性格下方 */}
-            {nameError && <span className="field-error-inline">{nameError}</span>}
+          <div className="drawer-inline-field">
+            <label className="field-label drawer-inline-label">{t('profile.name')}</label>
+            <input
+              className="input"
+              value={name}
+              onChange={(e) => {
+                const v = e.target.value
+                setName(v)
+                if (nameError && v.trim()) setNameError(null)
+              }}
+              onBlur={() => flushTextDraft(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.currentTarget.blur()
+                }
+              }}
+            />
           </div>
-          <input
-            className="input"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value)
-              if (nameError) setNameError(null)
-            }}
-          />
+          {nameError && <div className="drawer-inline-error">{nameError}</div>}
 
-          <label className="field-label">{t('profile.role')}</label>
-          <input className="input" value={role} onChange={(e) => setRole(e.target.value)} placeholder={t('profile.rolePlaceholder')} />
+          <div className="drawer-inline-field">
+            <label className="field-label drawer-inline-label">{t('profile.role')}</label>
+            <input
+              className="input"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              onBlur={() => flushTextDraft(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
+              }}
+              placeholder={t('profile.rolePlaceholder')}
+            />
+          </div>
 
           <label className="field-label">{t('profile.archetype')}</label>
-          <select className="input select" value={archetype} onChange={(e) => setArchetype(e.target.value)}>
-            {/* 8 型全员可选(2026-10-26 审阅会:取消岛务长专属,主 Bot 切走可切回) */}
+          <select
+            className="input select"
+            value={archetype}
+            onChange={(e) => {
+              const next = e.target.value
+              setArchetype(next)
+              void commitPatch(bot.id, { archetype: next })
+            }}
+          >
+            {/* 8 型全员可选(2026-10-26 审阅会):括弧内附 ≤12 字极简说明,一眼区分性格名与解释 */}
             {ARCHETYPES.map((a) => (
               <option key={a.id} value={a.id}>
-                {displayName(a)}
+                {t('profile.archetypeOption', {
+                  name: displayName(a),
+                  blurb: isEn() ? a.shortBlurbEn : a.shortBlurb
+                })}
               </option>
             ))}
           </select>
-          <div className="perm-desc">
-            {(() => {
-              const a = getArchetype(archetype)
-              const blurb = a ? (isEn() ? a.blurbEn : a.blurb) : ''
-              return archetype !== bot.archetype ? `${blurb}${t('profile.archetypeSwitchNote')}` : blurb
-            })()}
-          </div>
 
           {error && <div className="wizard-error">{error}</div>}
 
-          <div className="divider" />
-
-          <label className="field-label">{t('profile.permission')}</label>
-          <div className="perm-options">
+          <label className="field-label">
+            {t('profile.permission')}
+            <span
+              className="qmark"
+              data-tip={t('profile.permissionTip')}
+              tabIndex={0}
+              aria-label={t('profile.permissionTip')}
+            >
+              <CircleHelp size={13} />
+            </span>
+          </label>
+          <div className="perm-options" role="radiogroup" aria-label={t('profile.permission')}>
             {permissions(t).map((p) => (
               <button
                 key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={permission === p.id}
                 className={`perm-option ${permission === p.id ? 'active' : ''}`}
-                onClick={() => setPermission(p.id)}
-                title={p.desc}
+                onClick={() => {
+                  if (permission === p.id) return
+                  setPermission(p.id)
+                  void commitPatch(bot.id, { permission: p.id })
+                }}
               >
                 {p.label}
               </button>
             ))}
           </div>
-          <div className="perm-desc">{permissions(t).find((p) => p.id === permission)?.desc}</div>
 
           {/* 工作区说明收进问号浮窗(2026-12-01 走查,仿设置页 .qmark 标准件):表单中部宿主默认朝上开 */}
           <label className="field-label">
@@ -285,22 +409,33 @@ export default function BotProfileDrawer({
             </span>
           </label>
           <div className="workspace-row">
-            <input className="input" value={workspacePath} onChange={(e) => setWorkspacePath(e.target.value)} />
-            <button className="btn ghost" onClick={() => void pickWorkspace()}>
-              <FolderOpen size={14} /> {t('profile.change')}
+            <input
+              className="input"
+              value={workspacePath}
+              title={workspacePath}
+              onChange={(e) => setWorkspacePath(e.target.value)}
+              onBlur={() => flushTextDraft(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
+              }}
+            />
+            <button
+              type="button"
+              className="icon-btn sm workspace-icon-btn"
+              onClick={() => void pickWorkspace()}
+              title={t('profile.change')}
+              aria-label={t('profile.change')}
+            >
+              <FolderOpen size={14} />
             </button>
             <button
-              className="btn ghost"
+              type="button"
+              className="icon-btn sm workspace-icon-btn"
               onClick={() => void api.workspaceOpen(bot.id)}
               title={t('profile.openWorkspaceTip')}
+              aria-label={t('profile.openWorkspaceTip')}
             >
-              <ExternalLink size={14} /> {t('profile.open')}
-            </button>
-          </div>
-
-          <div className="drawer-actions">
-            <button className="btn primary" disabled={saving} onClick={() => void save()}>
-              <Save size={14} /> {savedFlash ? t('common.saved') : saving ? t('common.saving') : t('common.save')}
+              <ExternalLink size={14} />
             </button>
           </div>
         </>
@@ -699,10 +834,12 @@ function TasksTab({ bot }: { bot: Bot }) {
         </span>
       </label>
       {tasks.length === 0 && (
-        <>
-          <p className="perm-desc">{t('profile.tasksEmpty')}</p>
-          <p className="perm-desc">{t('profile.tasksEmptyHint')}</p>
-        </>
+        <div className="drawer-empty-card">
+          <span className="drawer-empty-icon" aria-hidden>
+            <CalendarClock size={18} />
+          </span>
+          <span className="drawer-empty-text">{t('profile.tasksEmpty')}</span>
+        </div>
       )}
       {taskError && <p className="profile-action-error" role="alert">{taskError}</p>}
       {active.length > 0 && (

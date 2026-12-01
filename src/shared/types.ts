@@ -695,6 +695,8 @@ export interface OfficialSkillCard {
   icon: string
   color: string
   weight: number
+  /** 品牌图标 URL(云端托管,空时回落 icon + color 渐变徽章) */
+  iconUrl?: string
   transport?: 'http' | 'stdio'
   configTemplate?: string
 }

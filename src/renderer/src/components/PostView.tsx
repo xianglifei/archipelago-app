@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import jsQR from 'jsqr'
-import { Copy, Ban, Check, Mail, MoreHorizontal, ChevronDown, Loader2, PenLine, QrCode, SendHorizonal, Upload, X, Download, ArrowUpRight } from 'lucide-react'
+import { Copy, Ban, Check, Mail, MoreHorizontal, Loader2, PenLine, QrCode, SendHorizonal, Upload, X, Download, ArrowUpRight } from 'lucide-react'
 import type {
   MessageAttachment,
   PostContact,
@@ -46,16 +46,9 @@ export default function PostView() {
   const { t } = useTranslation()
   const [overview, setOverview] = useState<PostOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // 写信态(2026-10-30 评审):邮局页直接点「写信」=先选收件人(choosing,不预设);
-  // 从信卡「回信」=锁定收件人(composingTo,防回错人)。不再提供下拉切换,换人=收起重开
-  const [choosing, setChoosing] = useState(false)
-  const [replyMode, setReplyMode] = useState(false)
-  const [recipientOpen, setRecipientOpen] = useState(false)
-  const recipientRef = useRef<HTMLDivElement>(null)
-  const recipientTrigger = useRef<HTMLButtonElement>(null)
-  const [composingTo, setComposingTo] = useState<PostContact | null>(null)
   // 写信相关错误贴着输入框显示(2026-10-30 评审:放页面顶部看不见)
   const [composeError, setComposeError] = useState<string | null>(null)
+  const composeWrapRef = useRef<HTMLDivElement>(null)
   // 邀请函弹窗内提示(解析失败/复制成功等):跟着弹窗走,不放页面顶部被弹窗遮住
   const [inviteNotice, setInviteNotice] = useState<string | null>(null)
   const [copyNotice, setCopyNotice] = useState<string | null>(null)
@@ -82,6 +75,9 @@ export default function PostView() {
   const [parsed, setParsed] = useState<PostInviteParsed | null>(null)
   const [note, setNote] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  // 现代双栏邮局(2026-12-01):左侧按人/岛聚合筛选,右侧展示往来信件流(来信左/去信右)
+  // null=尚未定选(overview 到达后钉住「最近来往第一位」,见下方 effect);之后为用户点选的 peerIsland
+  const [selectedPeer, setSelectedPeer] = useState<string | null>(null)
   const flowRef = useRef<HTMLDivElement>(null)
   // 进页补拉在途(#28):本地为空时以此区分「正在收取信件」与「真的没有信」
   const [fetching, setFetching] = useState(true)
@@ -115,16 +111,6 @@ export default function PostView() {
     return onPostChanged(refresh)
   }, [refresh])
 
-  useEffect(() => {
-    if (!recipientOpen) return
-    const close = (event: PointerEvent) => {
-      if (!recipientRef.current?.contains(event.target as Node)) setRecipientOpen(false)
-    }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setRecipientOpen(false) }
-    document.addEventListener('pointerdown', close)
-    document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
-  }, [recipientOpen])
   useEffect(() => {
     if (!invitePane) return
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape' && !requestGuard.current && !savingInvite) setInvitePane(null) }
@@ -163,51 +149,125 @@ export default function PostView() {
     }
   }, [])
 
-  // 新内容滚动到底(对话式正序流)
+  const letters = useMemo(() => overview?.letters ?? [], [overview])
+  const contacts = useMemo(() => overview?.contacts ?? [], [overview])
+  const empty = letters.length === 0
+
+  interface PeerThread {
+    peerIsland: string
+    displayName: string
+    rawName: string
+    isOfficial: boolean
+    lastAt: number
+    preview: string
+    unread: number
+    count: number
+    artworkId?: string
+    contact: PostContact | null
+  }
+
+  // 按对方岛屿聚合信件与通讯录,最新来往排最前
+  const peerThreads = useMemo<PeerThread[]>(() => {
+    const contactByUid = new Map(contacts.map((c) => [c.islandUid, c]))
+    const map = new Map<string, PeerThread>()
+    for (const l of letters) {
+      const existing = map.get(l.peerIsland)
+      const isUnread = !l.readAt && countsUnread(l.kind, l.direction) ? 1 : 0
+      const snippet = (l.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
+      if (!existing) {
+        map.set(l.peerIsland, {
+          peerIsland: l.peerIsland,
+          displayName: peerDisplay(l.peerName),
+          rawName: l.peerName,
+          isOfficial: l.peerIsland === STATION_ISLAND_UID,
+          lastAt: l.createdAt,
+          preview: snippet,
+          unread: isUnread,
+          count: 1,
+          artworkId: l.peerArtworkId ?? undefined,
+          contact: contactByUid.get(l.peerIsland) ?? null
+        })
+      } else {
+        existing.count += 1
+        existing.unread += isUnread
+        if (l.createdAt >= existing.lastAt) {
+          existing.lastAt = l.createdAt
+          existing.preview = snippet || existing.preview
+          existing.displayName = peerDisplay(l.peerName)
+          existing.rawName = l.peerName
+          if (l.peerArtworkId) existing.artworkId = l.peerArtworkId
+        }
+      }
+    }
+    for (const c of contacts) {
+      if (map.has(c.islandUid)) continue
+      const raw = `${c.ownerName} · ${c.islandName}`
+      map.set(c.islandUid, {
+        peerIsland: c.islandUid,
+        displayName: peerDisplay(raw),
+        rawName: raw,
+        isOfficial: c.islandUid === STATION_ISLAND_UID,
+        lastAt: 0,
+        preview: '',
+        unread: 0,
+        count: 0,
+        contact: c
+      })
+    }
+    return [...map.values()].sort((a, b) => b.lastAt - a.lastAt)
+  }, [letters, contacts])
+
+  const activePeer =
+    selectedPeer && peerThreads.some((p) => p.peerIsland === selectedPeer)
+      ? selectedPeer
+      : (peerThreads[0]?.peerIsland ?? null)
+
+  const activeThread = activePeer ? (peerThreads.find((p) => p.peerIsland === activePeer) ?? null) : null
+  const visibleLetters = useMemo(
+    () => (activePeer ? letters.filter((l) => l.peerIsland === activePeer) : letters),
+    [letters, activePeer]
+  )
+  const showSplit = !!overview?.islandUid && (!empty || contacts.length > 0)
+
+  // 把「当前会话」钉在 selectedPeer 上(首次加载定选最近来往第一位;选中项被删后重新钉住):
+  // 输入岛常驻、收件人即当前会话,不钉的话一封新来信重排列表就会把输入岛的目标会话在用户脚下换掉
+  useEffect(() => {
+    if (activePeer !== null && selectedPeer !== activePeer) setSelectedPeer(activePeer)
+  }, [selectedPeer, activePeer])
+
+  // 切换会话时清空草稿、附件与写信错误:草稿是整页共享的一份,不清的话给 A 打了一半的信会原样带给 B
+  useEffect(() => {
+    setDraft('')
+    setDraftAtts([])
+    setComposeError(null)
+  }, [activePeer])
+
+  // 新内容或切换左侧联系人时滚动到底(对话式正序流)
   useEffect(() => {
     const el = flowRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [overview?.letters.length])
+  }, [visibleLetters.length, activePeer])
 
-  const letters = overview?.letters ?? []
-  const contacts = overview?.contacts ?? []
-  const empty = letters.length === 0
+  const activeContact = activeThread?.contact ?? null
 
-  function startCompose(to?: PostContact): void {
-    if (contacts.length === 0) {
-      setNotice(t('post.noFriends'))
-      setInvitePane('mine')
-      return
-    }
-    if (sendGuard.current) return
-    setReplyMode(!!to)
-    setRecipientOpen(false)
+  function focusComposer(): void {
     setComposeError(null)
-    setDraft('')
-    setDraftAtts([])
-    if (to) {
-      setChoosing(false)
-      setComposingTo(to)
-    } else {
-      setComposingTo(null)
-      setChoosing(true)
-    }
+    requestAnimationFrame(() => {
+      composeWrapRef.current?.querySelector('textarea')?.focus()
+    })
   }
 
   async function send(): Promise<void> {
-    if (!composingTo || sendGuard.current || (!draft.trim() && draftAtts.length === 0)) return
+    if (!activeContact || sendGuard.current || (!draft.trim() && draftAtts.length === 0)) return
     sendGuard.current = true
     setSending(true)
     setComposeError(null)
     try {
       await api.postSendLetter({
-        toIsland: composingTo.islandUid,
+        toIsland: activeContact.islandUid,
         body: draft,
         attachments: draftAtts.map((a) => ({ path: a.path }))
       })
-      setComposingTo(null)
-      setChoosing(false)
-      setRecipientOpen(false)
       setDraft('')
       setDraftAtts([])
       refresh()
@@ -387,130 +447,182 @@ export default function PostView() {
 
 
   return (
-    <section className="post-view">
-      <header className="post-head">
-        <h1>{t('post.title')}</h1>
-        {!!overview?.unread && (
-            <span className="post-unread-chip">{t('post.unread', { count: overview.unread })}</span>
-          )}
-        <div className="post-head-actions">
-          <button className="post-action primary" onClick={() => startCompose()}>
-            <PenLine size={14} /> {t('post.write')}
-          </button>
-          <button className="post-action" onClick={() => setInvitePane((p) => (p ? null : 'mine'))}>
-            <QrCode size={14} /> {t('post.invite')}
-          </button>
-        </div>
-      </header>
-
-      {(notice || error) && (
-        <div className="post-notice">
-          <span>{error ?? notice}</span>
-          <button onClick={() => { setNotice(null); setError(null) }}>
-            <X size={12} />
-          </button>
-        </div>
+    <section className={`post-view ${showSplit ? 'post-view-split' : ''}`}>
+      {showSplit && (
+        <aside className="post-sidebar" aria-label={t('post.title')}>
+          <div className="post-side-head">
+            <h1>{t('post.title')}</h1>
+            <button
+              type="button"
+              className="icon-btn sm ghost-btn"
+              title={t('post.invite')}
+              aria-label={t('post.invite')}
+              onClick={() => setInvitePane((p) => (p ? null : 'mine'))}
+            >
+              <QrCode size={15} />
+            </button>
+          </div>
+          <div className="post-peer-list">
+            {peerThreads.map((p) => {
+              const artUrl = postageArtworkUrl(p.artworkId)
+              return (
+                <button
+                  type="button"
+                  key={p.peerIsland}
+                  className={`post-peer-item ${activePeer === p.peerIsland ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedPeer(p.peerIsland)
+                    setComposeError(null)
+                  }}
+                >
+                  <span
+                    className={`post-peer-stamp ${artUrl ? 'has-art' : p.isOfficial ? 'is-official' : 'fallback'}`}
+                    style={!artUrl && !p.isOfficial ? { background: stampColorOf(p.peerIsland) } : undefined}
+                    aria-hidden
+                  >
+                    {artUrl ? (
+                      <img src={artUrl} alt="" />
+                    ) : p.isOfficial ? (
+                      <Mail size={18} />
+                    ) : (
+                      stampInitial(p.rawName, t('post.stampFallback'))
+                    )}
+                  </span>
+                  <div className="post-peer-meta">
+                    <div className="post-peer-top">
+                      <span className="post-peer-name">
+                        <span className="post-peer-name-text">{p.displayName}</span>
+                        {p.isOfficial && <em className="post-official-badge">{t('post.officialBadge')}</em>}
+                      </span>
+                      {p.lastAt > 0 && <span className="post-peer-time">{formatTime(p.lastAt)}</span>}
+                    </div>
+                    <div className="post-peer-bottom">
+                      <span className="post-peer-sub">{p.preview || t('post.noLettersWithPeer')}</span>
+                      {p.unread > 0 && <span className="post-peer-unread">{p.unread}</span>}
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </aside>
       )}
 
-      <div className="post-flow" ref={flowRef}>
-        {!overview ? (
-          // 快照未到:出错则横条已示错、这里留白;否则给收取中(旧版此处会闪一下邀请函空态)
-          error ? null : (
+      <div className="post-main">
+        <header className="post-head">
+          <h1>{showSplit && activeThread ? activeThread.displayName : t('post.title')}</h1>
+          {showSplit ? (
+            <span className="post-count-chip">{t('post.lettersCount', { count: visibleLetters.length })}</span>
+          ) : (
+            !!overview?.unread && (
+              <span className="post-unread-chip">{t('post.unread', { count: overview.unread })}</span>
+            )
+          )}
+          {!showSplit && (
+            <div className="post-head-actions">
+              <button className="post-action" onClick={() => setInvitePane((p) => (p ? null : 'mine'))}>
+                <QrCode size={14} /> {t('post.invite')}
+              </button>
+            </div>
+          )}
+        </header>
+
+        {(notice || error) && (
+          <div className="post-notice">
+            <span>{error ?? notice}</span>
+            <button onClick={() => { setNotice(null); setError(null) }}>
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
+        <div className="post-flow" ref={flowRef}>
+          {!overview ? (
+            // 快照未到:出错则横条已示错、这里留白;否则给收取中(旧版此处会闪一下邀请函空态)
+            error ? null : (
+              <div className="post-empty post-fetching" role="status">
+                <Loader2 size={22} className="spin" />
+                <p>{t('post.fetching')}</p>
+              </div>
+            )
+          ) : !overview.islandUid ? (
+            <div className="post-empty">
+              <Mail size={32} />
+              <p>{t('post.needLogin')}</p>
+            </div>
+          ) : empty && fetching ? (
+            // #28:本地为空且补拉在途——区分「正在收取信件」与「确实没有信」,不再一进页就是邀请函空态
             <div className="post-empty post-fetching" role="status">
               <Loader2 size={22} className="spin" />
               <p>{t('post.fetching')}</p>
             </div>
-          )
-        ) : !overview.islandUid ? (
-          <div className="post-empty">
-            <Mail size={32} />
-            <p>{t('post.needLogin')}</p>
-          </div>
-        ) : empty && fetching ? (
-          // #28:本地为空且补拉在途——区分「正在收取信件」与「确实没有信」,不再一进页就是邀请函空态
-          <div className="post-empty post-fetching" role="status">
-            <Loader2 size={22} className="spin" />
-            <p>{t('post.fetching')}</p>
-          </div>
-        ) : empty ? (
-          <div className="post-empty">
-            <span className="post-empty-envelope"><Mail size={33} /></span>
-            <h3>{t('post.emptyTitle')}</h3>
-            <div className="post-empty-cards">
-              <button className="post-empty-card" onClick={() => setInvitePane('mine')}>
-                <QrCode size={22} />
-                <strong>{t('post.emptyShareTitle')}</strong>
-                <span>{t('post.emptyShareSub')}</span>
-              </button>
-              <button className="post-empty-card" onClick={() => setInvitePane('import')}>
-                <Upload size={22} />
-                <strong>{t('post.emptyImportTitle')}</strong>
-                <span>{t('post.emptyImportSub')}</span>
-              </button>
+          ) : empty && contacts.length === 0 ? (
+            <div className="post-empty">
+              <span className="post-empty-envelope"><Mail size={33} /></span>
+              <h3>{t('post.emptyTitle')}</h3>
+              <div className="post-empty-cards">
+                <button className="post-empty-card" onClick={() => setInvitePane('mine')}>
+                  <QrCode size={22} />
+                  <strong>{t('post.emptyShareTitle')}</strong>
+                  <span>{t('post.emptyShareSub')}</span>
+                </button>
+                <button className="post-empty-card" onClick={() => setInvitePane('import')}>
+                  <Upload size={22} />
+                  <strong>{t('post.emptyImportTitle')}</strong>
+                  <span>{t('post.emptyImportSub')}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          letters.map((l) => (
-            <LetterRow
-              key={l.id}
-              letter={l}
-              ownIslandUid={overview?.islandUid ?? null}
-              ownArtworkId={overview?.artworkId}
-              onReply={() => {
-                const contact = contacts.find((c) => c.islandUid === l.peerIsland)
-                if (contact) startCompose(contact)
-                else setNotice(t('post.channelGone'))
-              }}
-              onRespond={(accept) => respondRequest(l, accept)}
-              onBlock={async () => { await api.postBlock(l.peerIsland, l.id); refresh() }}
-              onDeleteChannel={async () => { await api.postDeleteContact(l.peerIsland, l.id); refresh() }}
-              onDeleteLetter={async () => { await api.postDeleteLetter(l.id); refresh() }}
+          ) : visibleLetters.length === 0 ? (
+            <div className="post-empty">
+              <span className="post-empty-envelope"><Mail size={30} /></span>
+              <p>{t('post.noLettersWithPeer')}</p>
+            </div>
+          ) : (
+            visibleLetters.map((l) => (
+              <LetterRow
+                key={l.id}
+                letter={l}
+                ownIslandUid={overview?.islandUid ?? null}
+                ownArtworkId={overview?.artworkId}
+                onReply={() => {
+                  const contact = contacts.find((c) => c.islandUid === l.peerIsland)
+                  if (contact) {
+                    setSelectedPeer(contact.islandUid)
+                    focusComposer()
+                  } else {
+                    setNotice(t('post.channelGone'))
+                  }
+                }}
+                onRespond={(accept) => respondRequest(l, accept)}
+                onBlock={async () => { await api.postBlock(l.peerIsland, l.id); refresh() }}
+                onDeleteChannel={async () => { await api.postDeleteContact(l.peerIsland, l.id); refresh() }}
+                onDeleteLetter={async () => { await api.postDeleteLetter(l.id); refresh() }}
+              />
+            ))
+          )}
+        </div>
+
+        {showSplit && activeContact && (
+          <div className="post-compose post-compose-floating" ref={composeWrapRef}>
+            {composeError && <p className="post-compose-error" role="alert">{composeError}</p>}
+            <Composer
+              input={draft}
+              onInputChange={setDraft}
+              attachments={draftAtts}
+              onAttachmentsChange={setDraftAtts}
+              busy={sending}
+              onStop={() => undefined}
+              onSend={() => void send()}
+              placeholder={t('post.writeToPlaceholder', {
+                peer: activeThread?.displayName ?? peerDisplay(`${activeContact.ownerName} · ${activeContact.islandName}`)
+              })}
+              mentionCandidates={[]}
+              attachmentMode="post"
             />
-          ))
+          </div>
         )}
       </div>
-
-      {(choosing || composingTo) && (
-        <div className="post-compose">
-          <div className="post-recipient" ref={recipientRef}>
-            <span className="post-recipient-label">{t('post.recipient')}</span>
-            {replyMode && composingTo ? <strong className="post-reply-to">{peerDisplay(`${composingTo.ownerName} · ${composingTo.islandName}`)}</strong> :
-              <div className="post-select-wrap">
-                <button ref={recipientTrigger} type="button" className="post-recipient-select" role="combobox" disabled={sending} aria-haspopup="listbox" aria-controls="post-recipient-options" aria-expanded={recipientOpen} onClick={() => setRecipientOpen((v) => !v)} onKeyDown={(event) => {
-                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                    event.preventDefault()
-                    setRecipientOpen(true)
-                    requestAnimationFrame(() => {
-                      const items = recipientRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')
-                      if (items?.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0]!.focus()
-                    })
-                  }
-                }}>
-                  {composingTo ? peerDisplay(`${composingTo.ownerName} · ${composingTo.islandName}`) : t('post.chooseRecipient')}<ChevronDown size={13} />
-                </button>
-                {recipientOpen && <div id="post-recipient-options" className="post-select-options" role="listbox" aria-label={t('post.recipient')} onKeyDown={(event) => {
-                  const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'))
-                  const index = items.indexOf(document.activeElement as HTMLButtonElement)
-                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                    event.preventDefault()
-                    items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
-                  } else if (event.key === 'Escape') {
-                    event.preventDefault(); event.stopPropagation(); setRecipientOpen(false); recipientTrigger.current?.focus()
-                  }
-                }}>
-                  {contacts.map((contact) => <button type="button" role="option" aria-selected={contact.islandUid === composingTo?.islandUid} key={contact.islandUid} onClick={() => { setComposingTo(contact); setChoosing(false); setRecipientOpen(false); setComposeError(null); recipientTrigger.current?.focus() }}>
-                    <span>{contact.ownerName}</span><small>{contact.islandName}</small>{contact.islandUid === STATION_ISLAND_UID && <em className="post-official-badge">{t('post.officialBadge')}</em>}{contact.islandUid === composingTo?.islandUid && <Check size={13} />}
-                  </button>)}
-                </div>}
-              </div>}
-            <button className="post-recipient-close" disabled={sending} title={t('post.collapse')} onClick={() => { setComposingTo(null); setChoosing(false); setRecipientOpen(false); setComposeError(null) }}><X size={13} /></button>
-          </div>
-          <Composer input={draft} onInputChange={setDraft} attachments={draftAtts} onAttachmentsChange={setDraftAtts}
-            busy={sending} onStop={() => undefined} onSend={() => void send()} sendDisabled={!composingTo}
-            placeholder={t('post.bodyPlaceholder')} mentionCandidates={[]} attachmentMode="post" />
-          {composeError && <p className="post-compose-error" role="alert">{composeError}</p>}
-        </div>
-      )}
 
       {invitePane && (
         <div className="post-invite-mask" onClick={() => { if (!requestGuard.current && !savingInvite) setInvitePane(null) }}>

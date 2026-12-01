@@ -7153,14 +7153,48 @@ a {
   min-width: 0;
 }
 .skc-appicon {
-  width: 36px;
-  height: 36px;
+  --skc-c: #2f6b63;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: #ffffff;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--skc-c) 82%, #ffffff),
+    var(--skc-c) 56%,
+    color-mix(in srgb, var(--skc-c) 84%, #0f171e)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(15, 23, 30, 0.1),
+    0 2px 6px color-mix(in srgb, var(--skc-c) 22%, transparent);
   flex-shrink: 0;
+  overflow: hidden;
+}
+.skc-appicon.has-img {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 30, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 30, 0.09);
+}
+.skc-appicon.has-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.skc-appicon-modal {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+.skc-mhead-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 .skc-card-name {
   font-size: 13px;
@@ -8132,13 +8166,14 @@ a {
   margin-left: 6px;
 }
 .kanban-row-actions {
-  /* td 里裸排 inline 按钮会基线错位:图标 SVG 无文字基线拿盒底当基线,
-     带图标(撤销完成)与纯文字(打开会话)按钮一高一低;且 JSX 相邻元素无空白节点=零间距。
-     上 flex 居中+常规间距(2026-12-01 走查) */
+  /* td 必须维持 table-cell,否则 border-collapse 下底线会与同行其他单元格错位/断开;
+     flex 居中与间距放在内层 .kanban-row-actions-inner 上 */
+  white-space: nowrap;
+}
+.kanban-row-actions-inner {
   display: flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
 }
 
 /* ---- 看板·设置二级页面(2026-11-19 走查拍板:弹窗改页)----
@@ -8314,4 +8349,1033 @@ a {
 .modal-actions .btn.danger-ghost {
   margin-right: auto;
   color: var(--danger);
+}
+
+/* ==========================================================================
+   v3.0「浮岛工坊 · Floating Islands」视觉升级 (2026-12-01 方案 A + 侧栏三胶囊筛选)
+   - macOS 雾面渐变画布 + 独立圆角浮岛容器(侧栏 / 主工作区 / 右侧抽屉),去 1px 硬切割线
+   - 侧栏「全部 / 对话 / 任务」3 枚胶囊筛选
+   - 消息区:AI 回复去气泡文档流 + 用户浅青气泡 + 底部悬浮圆角输入岛
+   ========================================================================== */
+
+:root {
+  --canvas-bg:
+    radial-gradient(900px 520px at 14% 0%, rgba(25, 107, 98, 0.08), transparent 65%),
+    radial-gradient(700px 460px at 92% 100%, rgba(56, 139, 173, 0.065), transparent 65%),
+    #eef2f3;
+  --text: #14191f;
+  --muted: #55606e;
+  --border: rgba(15, 23, 30, 0.09);
+  --accent: #196b62;
+  --accent-weak: rgba(25, 107, 98, 0.095);
+  --rail: transparent;
+  --shadow-island: 0 1px 2px rgba(15, 23, 30, 0.04), 0 8px 28px rgba(15, 23, 30, 0.055);
+  --shadow-float: 0 2px 8px rgba(15, 23, 30, 0.05), 0 12px 32px rgba(15, 23, 30, 0.085);
+}
+
+/* 桌面主壳:雾面画布 + 浮岛外边距与间距 */
+.app {
+  background: var(--canvas-bg);
+  padding: 10px 10px 10px 0;
+  gap: 10px;
+}
+
+/* 左侧极简导航轨:透明贴画布,保留 84px 宽确保 Mac 红绿灯与 Win 三键居中不偏移 */
+.nav-rail {
+  background: transparent;
+  border-right: none;
+  padding: 0 0 8px;
+}
+
+.rail-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.rail-btn:hover {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--text);
+}
+
+.rail-btn.active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 30, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.rail-btn.active::before {
+  display: none;
+}
+
+.rail-btn .update-dot {
+  border-color: #eef2f3;
+}
+
+/* 侧栏:半透明毛玻璃浮岛 */
+.sidebar {
+  width: 284px;
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 3px rgba(15, 23, 30, 0.035);
+  padding: 0 10px 10px;
+}
+
+.sidebar-filters {
+  -webkit-app-region: no-drag;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  margin: 0 3px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 30, 0.06);
+}
+
+.sidebar-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  border-radius: 7.5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.sidebar-filter-pill:hover {
+  color: var(--text);
+}
+
+.sidebar-filter-pill.active {
+  background: #ffffff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 30, 0.11),
+    0 0 0 0.5px rgba(15, 23, 30, 0.06);
+}
+
+.sidebar-filter-empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* 列表内留出左右 3px 呼吸槽,避免选中卡的边框与微阴影被 overflow 容器左右裁切 */
+.bot-list {
+  padding: 2px 3px 4px;
+}
+
+/* 侧栏消息列表、聊天流与右侧抽屉滚动条:去原生常驻粗条,改为 5px 透明轨 + hover 柔和浮现 */
+.bot-list::-webkit-scrollbar,
+.chat-body::-webkit-scrollbar,
+.drawer::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.bot-list::-webkit-scrollbar-track,
+.chat-body::-webkit-scrollbar-track,
+.drawer::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bot-list::-webkit-scrollbar-thumb,
+.chat-body::-webkit-scrollbar-thumb,
+.drawer::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.bot-list:hover::-webkit-scrollbar-thumb,
+.chat-body:hover::-webkit-scrollbar-thumb,
+.drawer:hover::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 30, 0.16);
+}
+
+.bot-list::-webkit-scrollbar-thumb:hover,
+.chat-body::-webkit-scrollbar-thumb:hover,
+.drawer::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 30, 0.28);
+}
+
+.bot-item {
+  position: relative;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.bot-item .bot-main {
+  padding: 12px 11px;
+}
+
+.bot-item .bot-meta {
+  flex: 1;
+}
+
+/* 行尾「⋯」按钮改为右侧悬浮,平时不占文档流宽度,让次行消息预览充分延伸到卡右缘 */
+.bot-item .row-menu-wrap {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.bot-item:hover .row-menu-wrap .icon-btn,
+.bot-item .row-menu-wrap:has(.row-menu) .icon-btn {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(15, 23, 30, 0.1);
+}
+
+.bot-item:hover {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.bot-item.active {
+  background: #ffffff;
+  border-color: rgba(25, 107, 98, 0.18);
+  box-shadow: 0 2px 6px rgba(15, 23, 30, 0.06);
+}
+
+/* 主工作区浮岛:消息(.chat)/.drawer 各自成岛;看板/邮局/技能中心/设置整块成岛 */
+.content {
+  background: transparent;
+  gap: 10px;
+}
+
+.chat,
+.kanban-view,
+.post-view,
+.skill-center,
+.settings-panel {
+  background: var(--bg);
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: var(--shadow-island);
+  overflow: hidden;
+}
+
+.chat {
+  position: relative;
+}
+
+.content > .chat-empty-screen {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: var(--shadow-island);
+}
+
+.drawer {
+  background: var(--bg);
+  border-left: none;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-island);
+  scrollbar-gutter: auto;
+}
+
+/* 对话头部更轻盈 */
+.chat-header {
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom-color: rgba(15, 23, 30, 0.065);
+}
+
+/* 消息流:保留 AI 气泡形态(柔和浅白底+微边框) + 用户浅青柔和气泡;
+   底部留出悬浮输入岛的滚动余量,消息可在输入框上下与两侧自然透出 */
+.chat-body {
+  padding: 24px 28px 108px;
+  gap: 16px;
+}
+
+.chat:has(.group-composer) .chat-body {
+  padding-bottom: 136px;
+}
+
+.bot-bubble {
+  background: #f8fafb;
+  border: 1px solid rgba(15, 23, 30, 0.08);
+  border-radius: 14px;
+  border-bottom-left-radius: 4px;
+  padding: 10px 14px;
+  line-height: 1.68;
+}
+
+.user-bubble {
+  background: #e8f3f1;
+  color: var(--text);
+  border: 1px solid rgba(25, 107, 98, 0.12);
+  border-radius: 14px 14px 4px 14px;
+}
+
+.user-bubble a {
+  color: var(--accent);
+}
+
+/* 底部真·悬浮圆角输入岛:脱离文档流浮在消息流上方,外围透明且穿透滚动/点击 */
+.chat > .composer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  background: transparent;
+  padding: 0 24px 16px;
+  pointer-events: none;
+}
+
+.chat > .composer > * {
+  pointer-events: auto;
+}
+
+.composer-inbox {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(15, 23, 30, 0.11);
+  border-radius: 16px;
+  box-shadow:
+    0 4px 20px rgba(15, 23, 30, 0.1),
+    0 1px 3px rgba(15, 23, 30, 0.06);
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
+}
+
+.composer-inbox:focus-within {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(25, 107, 98, 0.45);
+  box-shadow:
+    0 0 0 3px var(--accent-weak),
+    0 6px 24px rgba(15, 23, 30, 0.12);
+}
+
+/* 居民档案·四等分居中短胶囊底线 Tab(对齐表单全宽,hover 柔灰背板 + 底部居中圆角指示条) */
+.drawer > .tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 0 0 2px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(15, 23, 30, 0.08);
+}
+
+.drawer > .tabs .tab {
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  padding: 6px 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+  position: relative;
+  transition:
+    color 0.14s ease,
+    background 0.14s ease;
+}
+
+.drawer > .tabs .tab:hover {
+  background: rgba(15, 23, 30, 0.045);
+  color: var(--text);
+}
+
+.drawer > .tabs .tab.active {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.drawer > .tabs .tab.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* 即时自动保存轻提示:落在抽屉头关闭按钮左侧,不占表单高度 */
+.drawer-saved-pill {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-weak);
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* 居民档案·昵称与角色标签左右行排布(macOS 设置风格:左标签贴左 + 右 136px 紧凑框贴右,与下方控件右缘齐平) */
+.drawer-inline-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.drawer-inline-label {
+  flex-shrink: 0;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.drawer-inline-field .input {
+  width: 136px;
+  flex: none;
+  padding: 6px 10px;
+}
+
+.drawer-inline-error {
+  text-align: right;
+  font-size: 11px;
+  color: var(--danger);
+  margin-top: -2px;
+}
+
+/* 抽屉页签空态卡(与看板空列虚线框设计语言统一):居中图标底座 + 极简文案 */
+.drawer-empty-card {
+  margin-top: 8px;
+  padding: 28px 16px;
+  border: 1px dashed rgba(15, 23, 30, 0.13);
+  border-radius: 12px;
+  background: #f9fbfb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.drawer-empty-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(25, 107, 98, 0.08);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.drawer-empty-text {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* 工作区目录 3A:路径框尽量占宽,更改/打开收为同行纯图标小按钮 */
+.drawer .workspace-row {
+  gap: 6px;
+}
+
+.drawer .workspace-row .input {
+  min-width: 0;
+}
+
+.drawer .workspace-icon-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--muted);
+}
+
+.drawer .workspace-icon-btn:hover {
+  background: #f5f7f8;
+  color: var(--text);
+  border-color: rgba(15, 23, 30, 0.16);
+}
+
+/* 居民档案·权限档位:与侧栏同款 macOS 分段控件(浅灰凹槽 + 纯白浮起选中滑块) */
+.drawer .perm-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 30, 0.06);
+}
+
+.drawer .perm-option {
+  border: none;
+  border-radius: 7.5px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.drawer .perm-option:hover {
+  color: var(--text);
+}
+
+.drawer .perm-option.active {
+  background: #ffffff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 30, 0.11),
+    0 0 0 0.5px rgba(15, 23, 30, 0.06);
+}
+
+/* 看板页视觉统一(2026-12-01 走查):整张浮岛与头部统一纯白底,四列为柔和浅雾灰槽(#f5f7f8),
+   卡片为纯白微投影卡——只留「白底 → 浅灰列槽 → 纯白卡」单向清晰层次,消除多层灰白打架 */
+.kanban-head {
+  background: transparent;
+  padding: 16px 22px 14px;
+}
+
+.kanban-view-toggle {
+  background: rgba(15, 23, 30, 0.06);
+  border: none;
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.kanban-view-toggle button {
+  border-radius: 6.5px;
+  padding: 4px 10px;
+  color: var(--muted);
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.kanban-view-toggle button.on {
+  background: #ffffff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 30, 0.11),
+    0 0 0 0.5px rgba(15, 23, 30, 0.06);
+}
+
+.kanban-board {
+  background: transparent;
+  padding: 2px 22px 18px;
+  gap: 14px;
+}
+
+.kanban-col {
+  background: #f5f7f8;
+  border: none;
+  border-radius: 14px;
+  padding: 12px 10px 10px;
+}
+
+.kanban-card,
+.kanban-done-row {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 30, 0.075);
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(15, 23, 30, 0.04);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.kanban-card:hover {
+  border-color: rgba(25, 107, 98, 0.28);
+  box-shadow: 0 3px 10px rgba(15, 23, 30, 0.065);
+}
+
+.kanban-board::-webkit-scrollbar,
+.kanban-cards::-webkit-scrollbar,
+.kanban-list-wrap::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.kanban-board::-webkit-scrollbar-track,
+.kanban-cards::-webkit-scrollbar-track,
+.kanban-list-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kanban-board::-webkit-scrollbar-thumb,
+.kanban-cards::-webkit-scrollbar-thumb,
+.kanban-list-wrap::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.kanban-board:hover::-webkit-scrollbar-thumb,
+.kanban-cards:hover::-webkit-scrollbar-thumb,
+.kanban-list-wrap:hover::-webkit-scrollbar-thumb,
+.skc-pane:hover::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 30, 0.16);
+}
+
+/* 技能中心视觉升级(2026-12-01 走查):单行头部 + macOS 分段器 + 240px 舒展网格 + 列表读宽收敛 */
+.skc-head {
+  height: auto;
+  padding: 16px 24px 12px;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.skc-head h1 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.skc-head .skc-tabbar {
+  -webkit-app-region: no-drag;
+  background: rgba(15, 23, 30, 0.06);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.skc-head .skc-tab {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6.5px;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.skc-head .skc-tab:hover {
+  color: var(--text);
+}
+
+.skc-head .skc-tab.active {
+  background: #ffffff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 30, 0.11),
+    0 0 0 0.5px rgba(15, 23, 30, 0.06);
+}
+
+.skc-pane {
+  padding: 10px 24px 28px;
+}
+
+.skc-pane::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.skc-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.skc-pane::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.skc-cat,
+.skc-list {
+  max-width: 920px;
+}
+
+.skc-grid {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.skc-card {
+  border: 1px solid rgba(15, 23, 30, 0.08);
+  border-radius: 13px;
+  padding: 15px 15px 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 30, 0.035);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.skc-card:hover {
+  border-color: rgba(25, 107, 98, 0.28);
+  box-shadow: 0 4px 14px rgba(15, 23, 30, 0.07);
+  transform: translateY(-1px);
+}
+
+.skc-pill {
+  background: var(--accent-weak);
+}
+
+.skc-row {
+  border: 1px solid rgba(15, 23, 30, 0.08);
+  box-shadow: 0 1px 2px rgba(15, 23, 30, 0.03);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.skc-row:hover {
+  border-color: rgba(15, 23, 30, 0.14);
+  box-shadow: 0 2px 8px rgba(15, 23, 30, 0.05);
+}
+
+/* 邮局视觉对齐(2026-12-01 走查):头部与看板/技能中心同基线 + 5px 细滚动条 + 暖纸信件质感升级 */
+.post-head {
+  padding: 16px 24px 12px;
+}
+
+.post-head h1 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.post-action {
+  border-radius: 8px;
+  border-color: rgba(15, 23, 30, 0.1);
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.post-flow {
+  padding: 12px 24px 24px;
+  gap: 16px;
+}
+
+.post-flow::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.post-flow::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.post-flow::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.post-flow:hover::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 30, 0.16);
+}
+
+.post-letter {
+  max-width: 72%;
+  border: 1px solid rgba(140, 118, 84, 0.18);
+  border-radius: 14px;
+  padding: 15px 18px;
+  box-shadow: 0 2px 10px rgba(41, 48, 44, 0.055);
+}
+
+.post-official-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.post-letter.out {
+  border-color: rgba(140, 118, 84, 0.14);
+}
+
+.post-empty-card {
+  border-color: rgba(15, 23, 30, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 30, 0.04);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.post-empty-card:hover {
+  border-color: rgba(25, 107, 98, 0.3);
+  box-shadow: 0 4px 14px rgba(15, 23, 30, 0.07);
+  transform: translateY(-1px);
+}
+
+/* 现代双栏邮局(2026-12-01):与消息页 100% 一致的双独立浮岛(左 284px 毛玻璃岛 + 10px 缝隙 + 右纯白主岛) */
+.post-view.post-view-split {
+  flex-direction: row;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.post-sidebar {
+  width: 284px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 3px rgba(15, 23, 30, 0.035);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.post-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 14px 12px 18px;
+  -webkit-app-region: drag;
+}
+
+.post-side-head h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.post-side-head button {
+  -webkit-app-region: no-drag;
+}
+
+.post-peer-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.post-peer-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.post-peer-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.post-peer-list::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.post-peer-list:hover::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 30, 0.16);
+}
+
+.post-peer-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 11px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.post-peer-item:hover {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.post-peer-item.active {
+  background: #ffffff;
+  border-color: rgba(25, 107, 98, 0.18);
+  box-shadow: 0 2px 6px rgba(15, 23, 30, 0.055);
+}
+
+/* 左栏专属迷你邮票框:40×48 竖幅白边邮票相框,高清呈现该岛手绘邮票,与消息页 46px 头像视觉分量齐平 */
+.post-peer-stamp {
+  width: 40px;
+  height: 48px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.post-peer-stamp.has-art {
+  background: #ffffff;
+  padding: 2.5px;
+  border: 1px solid rgba(15, 23, 30, 0.1);
+  box-shadow: 0 2px 6px rgba(15, 23, 30, 0.09);
+}
+
+.post-peer-stamp.has-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 3.5px;
+  display: block;
+}
+
+.post-peer-item.active .post-peer-stamp.has-art {
+  transform: rotate(-2deg);
+  box-shadow: 0 3px 10px rgba(25, 107, 98, 0.16);
+}
+
+.post-peer-stamp.is-official {
+  background: #f8f0dc;
+  color: #8a6a1f;
+  border: 1px solid #e7d5aa;
+  box-shadow: 0 1px 3px rgba(138, 106, 31, 0.1);
+}
+
+.post-peer-stamp.fallback {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 30, 0.1);
+}
+
+.post-peer-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.post-peer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.post-peer-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.post-peer-name-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.post-peer-time {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.post-peer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.post-peer-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.post-peer-sub.accent {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.post-peer-unread {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.post-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: var(--shadow-island);
+  overflow: hidden;
+}
+
+/* 邮局常驻悬浮毛玻璃输入岛(与消息页 .chat > .composer 完全同款) */
+.post-main:has(.post-compose-floating) .post-flow {
+  padding-bottom: 108px;
+}
+
+.post-compose.post-compose-floating {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  background: transparent;
+  border-top: none;
+  padding: 0 24px 16px;
+  pointer-events: none;
+}
+
+.post-compose.post-compose-floating > * {
+  pointer-events: auto;
+}
+
+.post-count-chip {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: rgba(15, 23, 30, 0.05);
+  border-radius: 999px;
+  padding: 2px 9px;
 }
