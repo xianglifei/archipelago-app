@@ -2,26 +2,32 @@
 <!--
   群岛 Archipelago · README 头图（手工复刻的界面示意图，不是真实截图）
 
-  按 v1.5.2 的主界面手工搭的静态 mock：84px 导航栏 / 284px 消息列表 / 聊天区 / 输入盒，
-  颜色、字号、间距、头像拼合口径均取自 src/renderer/src/styles.css 与 src/shared/avatar.ts。
-  生成 PNG 的方式见同目录 README.md；改了这里记得重新出图。
+  按 v1.8.0「浮岛工坊」的主界面手工搭的静态 mock：84px 透明导航轨 / 284px 毛玻璃侧栏浮岛 /
+  纯白主工作区浮岛 / 底部悬浮输入岛，浮岛间距 10px、画布雾面渐变。
+  颜色、字号、间距、头像拼合口径均取自 src/renderer/src/styles.css（文件末尾 v3.0 段覆盖全局令牌）
+  与 src/shared/avatar.ts。生成 PNG 的方式见同目录 README.md；改了这里记得重新出图。
 -->
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <title>群岛 · README 头图 mock</title>
     <style>
+      /* 与 styles.css v3.0「浮岛工坊」段同源 */
       :root {
         --bg: #ffffff;
-        --panel: #fdfdfe;
-        --sidebar: #f6f6f6;
-        --rail: #edf0ef;
-        --text: #282b31;
-        --muted: #626872;
-        --border: #dcdfe4;
-        --accent: #2f6b63;
-        --accent-weak: rgba(47, 107, 99, 0.1);
+        --text: #14191f;
+        --muted: #55606e;
+        --border: rgba(15, 23, 30, 0.09);
+        --accent: #196b62;
+        --accent-weak: rgba(25, 107, 98, 0.095);
         --soft: #eceff3;
+        --danger: #aa534b;
+        --radius-card: 16px;
+        --canvas-bg:
+          radial-gradient(900px 520px at 14% 0%, rgba(25, 107, 98, 0.08), transparent 65%),
+          radial-gradient(700px 460px at 92% 100%, rgba(56, 139, 173, 0.065), transparent 65%),
+          #eef2f3;
+        --shadow-island: 0 1px 2px rgba(15, 23, 30, 0.04), 0 8px 28px rgba(15, 23, 30, 0.055);
       }
 
       * {
@@ -40,10 +46,11 @@
       body {
         display: grid;
         place-items: center;
+        /* 承托浮岛窗口的台面:比画布略深一档,让窗口的圆角与投影读得出来 */
         background:
-          radial-gradient(900px 480px at 12% 0%, rgba(47, 107, 99, 0.14), transparent 62%),
-          radial-gradient(760px 460px at 92% 100%, rgba(196, 166, 116, 0.16), transparent 60%),
-          linear-gradient(160deg, #eef2f0 0%, #e9eeec 55%, #e6ebe9 100%);
+          radial-gradient(900px 500px at 10% 0%, rgba(25, 107, 98, 0.1), transparent 60%),
+          radial-gradient(760px 460px at 94% 100%, rgba(56, 139, 173, 0.1), transparent 60%),
+          linear-gradient(160deg, #e2e8e9 0%, #dbe2e3 55%, #d6dedf 100%);
         font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
         font-size: 14px;
         color: var(--text);
@@ -51,23 +58,54 @@
         user-select: none;
       }
 
-      /* ---------- 窗口壳 ---------- */
+      /* ---------- 窗口壳 = 雾面画布 + 浮岛外边距与间距 ---------- */
 
       .app-window {
         position: relative;
         width: 1400px;
         height: 860px;
         display: flex;
+        gap: 10px;
+        padding: 10px 10px 10px 0;
         overflow: hidden;
         border-radius: 13px;
-        border: 1px solid rgba(41, 63, 56, 0.14);
-        background: var(--bg);
+        border: 1px solid rgba(15, 23, 30, 0.1);
+        background: var(--canvas-bg);
         box-shadow:
-          0 40px 90px rgba(35, 55, 49, 0.24),
+          0 40px 90px rgba(35, 55, 49, 0.22),
           0 6px 20px rgba(35, 55, 49, 0.1);
       }
 
-      /* ---------- 最左 84px 导航栏 ---------- */
+      /* Mac 红绿灯:hiddenInset 无标题栏,系统绘在窗口左上 (x:7 y:14) */
+      .traffic {
+        position: absolute;
+        left: 16px;
+        top: 14px;
+        z-index: 2;
+        display: flex;
+        gap: 8px;
+      }
+
+      .traffic i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+      }
+
+      .traffic i:nth-child(1) {
+        background: #ff5f57;
+      }
+
+      .traffic i:nth-child(2) {
+        background: #febc2e;
+      }
+
+      .traffic i:nth-child(3) {
+        background: #28c840;
+      }
+
+      /* ---------- 84px 透明导航轨 ---------- */
 
       .nav-rail {
         width: 84px;
@@ -75,53 +113,27 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        padding-bottom: 14px;
-        background: var(--rail);
-        border-right: 1px solid var(--border);
+        padding-bottom: 8px;
       }
 
       .rail-traffic {
         width: 100%;
         height: 38px;
         flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        padding-top: 2px;
-      }
-
-      .traffic-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
-      }
-
-      .traffic-dot.close {
-        background: #ff5f57;
-      }
-
-      .traffic-dot.min {
-        background: #febc2e;
-      }
-
-      .traffic-dot.zoom {
-        background: #28c840;
-      }
-
-      .rail-btn {
-        position: relative;
-        width: 42px;
-        height: 42px;
-        border-radius: 12px;
-        display: grid;
-        place-items: center;
-        color: var(--muted);
       }
 
       .rail-traffic + .rail-btn {
         margin-top: 22px;
+      }
+
+      .rail-btn {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
       }
 
       .rail-btn + .rail-btn {
@@ -129,53 +141,49 @@
       }
 
       .rail-btn.active {
-        background: var(--accent-weak);
+        background: #ffffff;
         color: var(--accent);
-      }
-
-      .rail-btn.active::before {
-        content: '';
-        position: absolute;
-        left: -21px;
-        top: 11px;
-        width: 3px;
-        height: 20px;
-        border-radius: 2px;
-        background: var(--accent);
+        box-shadow:
+          0 1px 3px rgba(15, 23, 30, 0.08),
+          inset 0 1px 0 rgba(255, 255, 255, 0.9);
       }
 
       .rail-spacer {
         flex: 1;
       }
 
+      /* 邮局未读角标(复用 .update-dot.post-dot) */
       .post-dot {
         position: absolute;
-        top: 6px;
-        right: 6px;
-        min-width: 15px;
-        height: 15px;
-        padding: 0 4px;
+        top: 2px;
+        right: 2px;
+        min-width: 14px;
+        height: 14px;
+        padding: 0 3px;
         border-radius: 999px;
-        background: #d9534f;
-        border: 2px solid var(--rail);
+        background: var(--danger);
+        border: 1.5px solid #eef2f3;
         color: #fff;
         font-size: 9px;
-        font-weight: 700;
-        line-height: 1;
-        display: grid;
-        place-items: center;
+        font-weight: 600;
+        line-height: 11px;
+        text-align: center;
       }
 
-      /* ---------- 消息列表 ---------- */
+      /* ---------- 侧栏:半透明毛玻璃浮岛 ---------- */
 
       .sidebar {
         width: 284px;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
-        padding: 0 12px 12px;
-        background: var(--sidebar);
-        border-right: 1px solid var(--border);
+        padding: 0 10px 10px;
+        background: rgba(255, 255, 255, 0.74);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.88);
+        border-radius: var(--radius-card);
+        box-shadow: 0 1px 3px rgba(15, 23, 30, 0.035);
       }
 
       .island-head {
@@ -206,22 +214,57 @@
         color: var(--muted);
       }
 
+      /* 「全部 / 对话 / 任务」三枚胶囊筛选(macOS 分段器) */
+      .sidebar-filters {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3px;
+        padding: 3px;
+        margin: 0 3px 10px;
+        border-radius: 10px;
+        background: rgba(15, 23, 30, 0.06);
+      }
+
+      .sidebar-filter-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 5px 8px;
+        border-radius: 7.5px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      .sidebar-filter-pill.active {
+        background: #ffffff;
+        color: var(--accent);
+        font-weight: 600;
+        box-shadow:
+          0 1px 3px rgba(15, 23, 30, 0.11),
+          0 0 0 0.5px rgba(15, 23, 30, 0.06);
+      }
+
       .bot-list {
         flex: 1;
         display: flex;
         flex-direction: column;
         gap: 4px;
+        padding: 2px 3px 4px;
         overflow: hidden;
       }
 
       .bot-item {
         display: flex;
         align-items: center;
-        border-radius: 10px;
+        border-radius: 11px;
+        border: 1px solid transparent;
       }
 
       .bot-item.active {
-        background: var(--accent-weak);
+        background: #ffffff;
+        border-color: rgba(25, 107, 98, 0.18);
+        box-shadow: 0 2px 6px rgba(15, 23, 30, 0.06);
       }
 
       .bot-main {
@@ -230,7 +273,7 @@
         display: flex;
         align-items: center;
         gap: 14px;
-        padding: 13px 12px;
+        padding: 12px 11px;
         text-align: left;
       }
 
@@ -399,7 +442,7 @@
         height: 16px;
         border-radius: 999px;
         background: var(--accent);
-        border: 2px solid var(--sidebar);
+        border: 2px solid #ffffff;
         color: #fff;
         display: grid;
         place-items: center;
@@ -429,14 +472,19 @@
         font-size: 10px;
       }
 
-      /* ---------- 聊天区 ---------- */
+      /* ---------- 主工作区:纯白浮岛 ---------- */
 
       .chat {
+        position: relative;
         flex: 1;
         min-width: 0;
         display: flex;
         flex-direction: column;
+        overflow: hidden;
         background: var(--bg);
+        border-radius: var(--radius-card);
+        border: 1px solid rgba(255, 255, 255, 0.92);
+        box-shadow: var(--shadow-island);
       }
 
       .chat-header {
@@ -444,8 +492,8 @@
         align-items: center;
         gap: 12px;
         padding: 10px 24px;
-        border-bottom: 1px solid var(--border);
-        background: var(--panel);
+        border-bottom: 1px solid rgba(15, 23, 30, 0.065);
+        background: rgba(255, 255, 255, 0.88);
       }
 
       .chat-title {
@@ -472,23 +520,15 @@
         color: var(--muted);
       }
 
+      /* 底部留出悬浮输入岛的滚动余量 */
       .chat-body {
         flex: 1;
         min-height: 0;
         display: flex;
         flex-direction: column;
         gap: 16px;
-        padding: 24px;
+        padding: 24px 28px 108px;
         overflow: hidden;
-      }
-
-      .day-label {
-        align-self: center;
-        font-size: 11px;
-        color: var(--muted);
-        padding: 2px 10px;
-        border-radius: 999px;
-        background: rgba(0, 0, 0, 0.03);
       }
 
       .msg {
@@ -521,20 +561,24 @@
         word-break: break-word;
       }
 
+      /* 用户:浅青柔和气泡 */
       .user-bubble {
-        background: var(--accent);
-        color: #fff;
-        border-bottom-right-radius: 4px;
+        background: #e8f3f1;
+        color: var(--text);
+        border: 1px solid rgba(25, 107, 98, 0.12);
+        border-radius: 14px 14px 4px 14px;
       }
 
+      /* 居民:柔和浅白底 + 微边框 */
       .bot-bubble {
-        background: var(--panel);
-        border: 1px solid var(--border);
+        background: #f8fafb;
+        border: 1px solid rgba(15, 23, 30, 0.08);
+        border-radius: 14px;
         border-bottom-left-radius: 4px;
+        line-height: 1.68;
         white-space: normal;
         min-width: 0;
         max-width: 100%;
-        line-height: 1.7;
       }
 
       .md > :first-child {
@@ -555,7 +599,7 @@
       }
 
       .md li {
-        margin: 0.22em 0;
+        margin: 0.14em 0;
       }
 
       .md li::marker {
@@ -565,14 +609,13 @@
       .md code {
         font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
         font-size: 0.88em;
-        background: rgba(47, 107, 99, 0.08);
-        border: 1px solid rgba(47, 107, 99, 0.14);
+        background: rgba(25, 107, 98, 0.08);
+        border: 1px solid rgba(25, 107, 98, 0.14);
         padding: 0.1em 0.35em;
         border-radius: 5px;
       }
 
       /* 回合过程折叠签 */
-
       .turn-fold {
         align-self: flex-start;
         max-width: 88%;
@@ -595,10 +638,9 @@
       }
 
       /* 正文内嵌图（价格对比卡） */
-
       .md-img {
         display: block;
-        margin: 10px 0 6px;
+        margin: 8px 0 4px;
         max-width: 100%;
         border: 1px solid var(--border);
         border-radius: 10px;
@@ -608,9 +650,9 @@
 
       .chart-card {
         width: 504px;
-        padding: 14px 18px 15px;
+        padding: 12px 18px 13px;
         background:
-          linear-gradient(180deg, rgba(47, 107, 99, 0.045), rgba(47, 107, 99, 0) 46%),
+          linear-gradient(180deg, rgba(25, 107, 98, 0.045), rgba(25, 107, 98, 0) 46%),
           #fff;
       }
 
@@ -618,7 +660,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 12px;
+        margin-bottom: 10px;
         font-size: 11.5px;
         font-weight: 600;
       }
@@ -636,7 +678,7 @@
         display: flex;
         align-items: center;
         gap: 9px;
-        margin-top: 9px;
+        margin-top: 8px;
       }
 
       .chart-lbl {
@@ -648,11 +690,11 @@
 
       .chart-track {
         flex: 1;
-        height: 26px;
+        height: 24px;
         border-radius: 5px;
         background: repeating-linear-gradient(
           90deg,
-          rgba(47, 107, 99, 0.05) 0 1px,
+          rgba(25, 107, 98, 0.05) 0 1px,
           transparent 1px 25%
         );
       }
@@ -661,7 +703,7 @@
         display: block;
         height: 100%;
         border-radius: 5px;
-        background: linear-gradient(90deg, rgba(47, 107, 99, 0.92), rgba(47, 107, 99, 0.55));
+        background: linear-gradient(90deg, rgba(25, 107, 98, 0.92), rgba(25, 107, 98, 0.55));
       }
 
       .chart-val {
@@ -674,21 +716,21 @@
       }
 
       .chart-foot {
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px dashed var(--border);
+        margin-top: 8px;
+        padding-top: 6px;
+        border-top: 1px dashed rgba(15, 23, 30, 0.12);
         font-size: 9.5px;
         color: var(--muted);
       }
 
-      /* ---------- 输入盒 ---------- */
+      /* ---------- 底部真·悬浮毛玻璃输入岛 ---------- */
 
       .composer {
-        display: flex;
-        align-items: flex-end;
-        gap: 10px;
-        padding: 14px 24px 18px;
-        background: var(--panel);
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 0 24px 16px;
       }
 
       .composer-main {
@@ -698,16 +740,21 @@
 
       .composer-inbox {
         position: relative;
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        background: #fbfbfd;
+        border: 1px solid rgba(15, 23, 30, 0.11);
+        border-radius: var(--radius-card);
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        box-shadow:
+          0 4px 20px rgba(15, 23, 30, 0.1),
+          0 1px 3px rgba(15, 23, 30, 0.06);
       }
 
       .attach-strip {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        padding: 8px 10px 0;
+        padding: 8px 10px 0 10px;
       }
 
       .attach-file {
@@ -715,10 +762,10 @@
         align-items: center;
         gap: 6px;
         max-width: 240px;
-        padding: 5px 9px;
+        padding: 6px 10px;
         border: 1px solid var(--border);
-        border-radius: 8px;
-        background: #fff;
+        border-radius: 10px;
+        background: var(--soft);
         font-size: 11px;
         color: var(--text);
       }
@@ -736,7 +783,7 @@
         width: 15px;
         height: 15px;
         border-radius: 50%;
-        background: var(--soft);
+        background: rgba(0, 0, 0, 0.06);
         color: var(--muted);
       }
 
@@ -744,7 +791,7 @@
         padding: 10px 46px;
         min-height: 44px;
         line-height: 1.6;
-        color: #9aa0a8;
+        color: #8a919b;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -781,13 +828,11 @@
   </head>
   <body>
     <div class="app-window">
-      <!-- 最左导航栏 -->
+      <div class="traffic"><i></i><i></i><i></i></div>
+
+      <!-- 84px 透明导航轨:消息 / 邮局 / 技能中心 / 看板 / … / 设置 -->
       <nav class="nav-rail">
-        <div class="rail-traffic">
-          <span class="traffic-dot close"></span>
-          <span class="traffic-dot min"></span>
-          <span class="traffic-dot zoom"></span>
-        </div>
+        <div class="rail-traffic"></div>
 
         <div class="rail-btn active">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -813,6 +858,15 @@
           </svg>
         </div>
 
+        <div class="rail-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M8 7v7" />
+            <path d="M12 7v4" />
+            <path d="M16 7v9" />
+          </svg>
+        </div>
+
         <div class="rail-spacer"></div>
 
         <div class="rail-btn">
@@ -823,7 +877,7 @@
         </div>
       </nav>
 
-      <!-- 消息列表 -->
+      <!-- 消息列表(毛玻璃浮岛) -->
       <aside class="sidebar">
         <div class="island-head">
           <svg class="island-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -840,6 +894,12 @@
           </span>
         </div>
 
+        <div class="sidebar-filters">
+          <span class="sidebar-filter-pill active">全部</span>
+          <span class="sidebar-filter-pill">对话</span>
+          <span class="sidebar-filter-pill">任务</span>
+        </div>
+
         <div class="bot-list">
           <!-- Momo（当前会话） -->
           <div class="bot-item active">
@@ -850,7 +910,7 @@
               </span>
               <span class="bot-meta">
                 <span class="bot-name">Momo<span class="badge">岛务长</span></span>
-                <span class="bot-preview">收到，我按这个方向回给 TA。</span>
+                <span class="bot-preview">明白，我按这个方向回给 TA。</span>
               </span>
             </div>
           </div>
@@ -957,7 +1017,7 @@
         </div>
       </aside>
 
-      <!-- 聊天 -->
+      <!-- 聊天(纯白浮岛 + 底部悬浮输入岛) -->
       <main class="chat">
         <header class="chat-header">
           <span class="avatar head-avatar">
