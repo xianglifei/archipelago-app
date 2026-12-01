@@ -407,7 +407,9 @@ export default function KanbanView({ bots, onOpenTask }: { bots: Bot[]; onOpenTa
         <td>{statusLabel(card.status)}</td>
         <td>{formatTime(card.lastRunStartedAt)}</td>
         <td>{formatTime(card.createdAt)}</td>
-        <td className="kanban-row-actions">{renderActions(card)}</td>
+        <td className="kanban-row-actions">
+          <div className="kanban-row-actions-inner">{renderActions(card)}</div>
+        </td>
       </tr>
     )
   }

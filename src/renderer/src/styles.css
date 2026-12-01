@@ -8132,13 +8132,14 @@ a {
   margin-left: 6px;
 }
 .kanban-row-actions {
-  /* td 里裸排 inline 按钮会基线错位:图标 SVG 无文字基线拿盒底当基线,
-     带图标(撤销完成)与纯文字(打开会话)按钮一高一低;且 JSX 相邻元素无空白节点=零间距。
-     上 flex 居中+常规间距(2026-12-01 走查) */
+  /* td 必须维持 table-cell,否则 border-collapse 下底线会与同行其他单元格错位/断开;
+     flex 居中与间距放在内层 .kanban-row-actions-inner 上 */
+  white-space: nowrap;
+}
+.kanban-row-actions-inner {
   display: flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
 }
 
 /* ---- 看板·设置二级页面(2026-11-19 走查拍板:弹窗改页)----
@@ -8814,17 +8815,91 @@ a {
     0 0 0 0.5px rgba(15, 23, 30, 0.06);
 }
 
-/* 看板内底微调:浅雾灰衬托纯白卡片 */
+/* 看板页视觉统一(2026-12-01 走查):整张浮岛与头部统一纯白底,四列为柔和浅雾灰槽(#f5f7f8),
+   卡片为纯白微投影卡——只留「白底 → 浅灰列槽 → 纯白卡」单向清晰层次,消除多层灰白打架 */
+.kanban-head {
+  background: transparent;
+  padding: 16px 22px 14px;
+}
+
+.kanban-view-toggle {
+  background: rgba(15, 23, 30, 0.06);
+  border: none;
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.kanban-view-toggle button {
+  border-radius: 6.5px;
+  padding: 4px 10px;
+  color: var(--muted);
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.kanban-view-toggle button.on {
+  background: #ffffff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 30, 0.11),
+    0 0 0 0.5px rgba(15, 23, 30, 0.06);
+}
+
 .kanban-board {
-  background: #f7f9fa;
+  background: transparent;
+  padding: 2px 22px 18px;
+  gap: 14px;
 }
 
 .kanban-col {
-  background: rgba(255, 255, 255, 0.68);
-  border: 1px solid rgba(15, 23, 30, 0.06);
+  background: #f5f7f8;
+  border: none;
   border-radius: 14px;
+  padding: 12px 10px 10px;
 }
 
-.kanban-card {
-  box-shadow: 0 1px 2px rgba(15, 23, 30, 0.035);
+.kanban-card,
+.kanban-done-row {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 30, 0.075);
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(15, 23, 30, 0.04);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.kanban-card:hover {
+  border-color: rgba(25, 107, 98, 0.28);
+  box-shadow: 0 3px 10px rgba(15, 23, 30, 0.065);
+}
+
+.kanban-board::-webkit-scrollbar,
+.kanban-cards::-webkit-scrollbar,
+.kanban-list-wrap::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.kanban-board::-webkit-scrollbar-track,
+.kanban-cards::-webkit-scrollbar-track,
+.kanban-list-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kanban-board::-webkit-scrollbar-thumb,
+.kanban-cards::-webkit-scrollbar-thumb,
+.kanban-list-wrap::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.kanban-board:hover::-webkit-scrollbar-thumb,
+.kanban-cards:hover::-webkit-scrollbar-thumb,
+.kanban-list-wrap:hover::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 30, 0.16);
 }
