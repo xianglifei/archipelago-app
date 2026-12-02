@@ -353,8 +353,17 @@ export const zh = {
     archetype: '性格',
     archetypeOption: '{{name}}（{{blurb}}）',
     archetypeSwitchNote: ' · 切换立即生效:TA 的记忆和聊天记录都保留,只是说话风格会变。',
+    persona: '角色提示词',
+    personaEmpty: '未设置',
+    personaHint: '描述 TA 的职责、行事风格或背景设定，会注入系统提示词，下次对话生效。',
+    personaPlaceholder: '描述这位居民的职责、工作方式、边界或背景设定…',
+    personaChars: '{{count}} 字',
     permission: '权限档位',
-    workspace: '工作区目录',
+    workspace: '角色工作区',
+    taskWorkspace: '任务工作区',
+    taskWorkspaceHint: '当前任务会话绑定的工作目录，仅在本次任务中优先于角色工作区生效；未设置时沿用角色工作区。',
+    taskWorkspacePlaceholder: '未单独设置（沿用角色工作区）',
+    openTaskWorkspaceTip: '在系统文件管理器中打开当前任务工作区',
     change: '更改',
     open: '打开',
     openWorkspaceTip: '在系统文件管理器中打开 TA 的工作区',
@@ -764,7 +773,7 @@ export const zh = {
   // 新建任务弹窗(加号菜单入口:先选居民再开任务)
   // 任务工作目录绑定(2026-11-10 第一批):chip/弹窗/结束确认
   task: {
-    workdirChip: '📂 {{dir}} · {{ref}}',
+    workdirChip: '{{dir}} · {{ref}}',
     workdirDirect: '直连',
     workdirPick: '工作目录(可选)',
     workdirChange: '更换工作目录',

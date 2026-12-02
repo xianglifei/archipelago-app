@@ -6,9 +6,11 @@ import {
   BookOpen,
   CalendarClock,
   CalendarX2,
+  Check,
   CircleHelp,
   CircleMinus,
   ChevronDown,
+  ChevronLeft,
   ExternalLink,
   ChevronRight,
   Eraser,
@@ -42,7 +44,7 @@ import {
   X
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Bot, BotCapability, BotFileEntry, BotPermission, BotSkillEntry, BotTask, ToolId } from '@shared/types'
+import type { Bot, BotCapability, BotFileEntry, BotPermission, BotSkillEntry, BotTask, TaskThreadInfo, ToolId } from '@shared/types'
 import { ARCHETYPES } from '@shared/archetypes'
 import { api, onSkillsChanged, onTasksChanged } from '../api'
 import ResidentAvatar from './ResidentAvatar'
@@ -63,30 +65,57 @@ function permissions(t: TFn): { id: BotPermission; label: string; desc: string }
     { id: 'auto', label: t('profile.autoLabel'), desc: t('profile.autoDesc') }
   ]
 }
+
+/** 抽屉窄输入框里的路径缩写:家目录折为 ~,超过两级保留「…/上级/末级」,让重点目录名始终可见 */
+function compactPathDisplay(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  const sep = trimmed.includes('\\') && !trimmed.includes('/') ? '\\' : '/'
+  const norm = trimmed.replace(/[\\/]+$/, '') || sep
+  const homeMatch = norm.match(/^(?:\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?:[\\/](.*))?$/)
+  if (homeMatch) {
+    const rest = homeMatch[1]
+    if (!rest) return '~'
+    const parts = rest.split(/[\\/]/).filter(Boolean)
+    if (parts.length <= 2) return `~/${parts.join('/')}`
+    return `…/${parts.slice(-2).join('/')}`
+  }
+  const parts = norm.split(/[\\/]/).filter(Boolean)
+  if (parts.length <= 2) return norm
+  return `…/${parts.slice(-2).join('/')}`
+}
 export default function BotProfileDrawer({
   bot,
+  task,
   onClose,
   onChanged
 }: {
   bot: Bot
+  task?: TaskThreadInfo
   onClose: () => void
   onChanged: () => void
 }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<'profile' | 'skills' | 'files' | 'tasks'>('profile')
+  const [subPage, setSubPage] = useState<'persona' | null>(null)
   const [name, setName] = useState(bot.name)
   const [role, setRole] = useState(bot.role)
   const [archetype, setArchetype] = useState(bot.archetype)
+  const [persona, setPersona] = useState(bot.persona)
+  const [savedPersona, setSavedPersona] = useState(bot.persona)
   const [permission, setPermission] = useState<BotPermission>(bot.permission)
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath)
+  const [workspaceFocused, setWorkspaceFocused] = useState(false)
+  const [archOpen, setArchOpen] = useState(false)
+  const archMenuRef = useRef<HTMLDivElement | null>(null)
   const [editingAvatar, setEditingAvatar] = useState(false)
   const [savedFlash, setSavedFlash] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // 空名报错单独走行内(名字标题行右侧);与全局 error 分开
   const [nameError, setNameError] = useState<string | null>(null)
 
-  // 即时自动保存:选择类(性格/权限/挑目录)立即落库;文本类(名字/岗位/路径)只在失焦或非组合态回车时落库,
-  // 绝不在输入中途(如拼音/英文打一半)触发保存与界面刷新
+  // 即时自动保存:选择类(性格/权限/挑目录)立即落库;文本类(名字/岗位/角色提示词/路径)只在失焦、
+  // 显式保存、返回或非组合态回车时落库,绝不在输入中途(如拼音/英文打一半)触发保存与界面刷新
   const flashTimerRef = useRef<number | null>(null)
   const saveSeqRef = useRef(0)
   const mountedRef = useRef(true)
@@ -95,6 +124,7 @@ export default function BotProfileDrawer({
     name: bot.name,
     role: bot.role,
     archetype: bot.archetype,
+    persona: bot.persona,
     permission: bot.permission,
     workspacePath: bot.workspacePath
   })
@@ -103,10 +133,11 @@ export default function BotProfileDrawer({
     name,
     role,
     archetype,
+    persona,
     permission,
     workspacePath
   })
-  draftRef.current = { botId: bot.id, name, role, archetype, permission, workspacePath }
+  draftRef.current = { botId: bot.id, name, role, archetype, persona, permission, workspacePath }
 
   const showSavedFlash = useCallback((): void => {
     if (!mountedRef.current) return
@@ -124,6 +155,7 @@ export default function BotProfileDrawer({
         name?: string
         role?: string
         archetype?: string
+        persona?: string
         permission?: BotPermission
         workspacePath?: string
       }
@@ -135,6 +167,9 @@ export default function BotProfileDrawer({
         await api.botsUpdate(targetBotId, patch)
         if (savedRef.current.botId === targetBotId) {
           savedRef.current = { ...savedRef.current, ...patch }
+          if (patch.persona !== undefined && mountedRef.current) {
+            setSavedPersona(patch.persona)
+          }
         }
         onChanged()
         if (seq === saveSeqRef.current && draftRef.current.botId === targetBotId) {
@@ -156,7 +191,7 @@ export default function BotProfileDrawer({
       const d = draftRef.current
       const s = savedRef.current
       if (d.botId !== s.botId) return
-      const patch: { name?: string; role?: string; workspacePath?: string } = {}
+      const patch: { name?: string; role?: string; persona?: string; workspacePath?: string } = {}
       if (d.name !== s.name) {
         if (!d.name.trim()) {
           if (restoreEmptyName && mountedRef.current) {
@@ -170,6 +205,7 @@ export default function BotProfileDrawer({
         }
       }
       if (d.role !== s.role) patch.role = d.role
+      if (d.persona.trim() !== s.persona.trim()) patch.persona = d.persona.trim()
       if (d.workspacePath !== s.workspacePath) patch.workspacePath = d.workspacePath
       if (Object.keys(patch).length > 0) void commitPatch(d.botId, patch)
     },
@@ -200,14 +236,19 @@ export default function BotProfileDrawer({
       name: bot.name,
       role: bot.role,
       archetype: bot.archetype,
+      persona: bot.persona,
       permission: bot.permission,
       workspacePath: bot.workspacePath
     }
     setName(bot.name)
     setRole(bot.role)
     setArchetype(bot.archetype)
+    setPersona(bot.persona)
+    setSavedPersona(bot.persona)
     setPermission(bot.permission)
     setWorkspacePath(bot.workspacePath)
+    setArchOpen(false)
+    setSubPage(null)
     setEditingAvatar(false)
     setSavedFlash(false)
     setError(null)
@@ -215,12 +256,125 @@ export default function BotProfileDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id])
 
+  // 外部更新同步(如居民在对话中调用 update_resident 修改自己的人设):仅在当前无本地未保存草稿时刷新
+  useEffect(() => {
+    if (savedRef.current.botId !== bot.id) return
+    if (draftRef.current.persona.trim() === savedRef.current.persona.trim() && bot.persona !== savedRef.current.persona) {
+      savedRef.current.persona = bot.persona
+      setPersona(bot.persona)
+      setSavedPersona(bot.persona)
+    }
+  }, [bot.id, bot.persona])
+
+  useEffect(() => {
+    if (!archOpen) return
+    const onDown = (e: MouseEvent): void => {
+      if (archMenuRef.current && !archMenuRef.current.contains(e.target as Node)) {
+        setArchOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setArchOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [archOpen])
+
   async function pickWorkspace(): Promise<void> {
     const dir = await api.pickDirectory()
     if (dir) {
       setWorkspacePath(dir)
       if (dir !== savedRef.current.workspacePath) void commitPatch(bot.id, { workspacePath: dir })
     }
+  }
+
+  async function pickTaskWorkdir(): Promise<void> {
+    if (!task) return
+    const dir = await api.pickDirectory()
+    if (!dir) return
+    setError(null)
+    try {
+      const r = await api.taskThreadSetWorkdir(task.id, dir)
+      if (!r.ok && mountedRef.current) setError(r.message)
+    } catch (err) {
+      if (mountedRef.current) setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const personaDirty = persona.trim() !== savedPersona.trim()
+
+  if (subPage === 'persona') {
+    return (
+      <aside className="drawer drawer-subpage">
+        <div className="drawer-sub-head">
+          <button
+            type="button"
+            className="drawer-back-btn"
+            onClick={() => {
+              flushTextDraft(false)
+              setSubPage(null)
+            }}
+          >
+            <ChevronLeft size={16} />
+            <span>{t('common.back')}</span>
+          </button>
+          <div className="drawer-sub-head-right">
+            {savedFlash && <span className="drawer-saved-pill">{t('common.saved')}</span>}
+            <button className="icon-btn ghost-btn sm" onClick={onClose} title={t('common.close')}>
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+
+        <div className="drawer-sub-title-row qmark-host">
+          <span className="drawer-sub-title">
+            {t('profile.persona')}
+            <span
+              className="qmark qmark-down"
+              data-tip={t('profile.personaHint')}
+              tabIndex={0}
+              aria-label={t('profile.personaHint')}
+            >
+              <CircleHelp size={13} />
+            </span>
+          </span>
+          <span className="drawer-sub-bot">{bot.name}</span>
+        </div>
+
+        <textarea
+          className="input drawer-persona-editor"
+          value={persona}
+          onChange={(e) => setPersona(e.target.value)}
+          onBlur={() => flushTextDraft(false)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+              e.preventDefault()
+              flushTextDraft(false)
+            }
+          }}
+          placeholder={t('profile.personaPlaceholder')}
+          autoFocus
+        />
+
+        {error && <div className="wizard-error">{error}</div>}
+
+        <div className="drawer-sub-foot">
+          <span className="drawer-sub-count">{t('profile.personaChars', { count: persona.trim().length })}</span>
+          <button
+            type="button"
+            className="btn primary sm"
+            disabled={!personaDirty}
+            onClick={() => flushTextDraft(false)}
+          >
+            {t('common.save')}
+          </button>
+        </div>
+      </aside>
+    )
   }
 
   return (
@@ -343,26 +497,74 @@ export default function BotProfileDrawer({
             />
           </div>
 
-          <label className="field-label">{t('profile.archetype')}</label>
-          <select
-            className="input select"
-            value={archetype}
-            onChange={(e) => {
-              const next = e.target.value
-              setArchetype(next)
-              void commitPatch(bot.id, { archetype: next })
-            }}
-          >
-            {/* 8 型全员可选(2026-10-26 审阅会):括弧内附 ≤12 字极简说明,一眼区分性格名与解释 */}
-            {ARCHETYPES.map((a) => (
-              <option key={a.id} value={a.id}>
-                {t('profile.archetypeOption', {
-                  name: displayName(a),
-                  blurb: isEn() ? a.shortBlurbEn : a.shortBlurb
-                })}
-              </option>
-            ))}
-          </select>
+          <div className="drawer-inline-field">
+            <label className="field-label drawer-inline-label">{t('profile.archetype')}</label>
+            <div className="drawer-arch-picker" ref={archMenuRef}>
+              <button
+                type="button"
+                className={`input drawer-arch-trigger ${archOpen ? 'open' : ''}`}
+                aria-haspopup="listbox"
+                aria-expanded={archOpen}
+                onClick={() => setArchOpen((v) => !v)}
+              >
+                <span className="drawer-arch-trigger-text">
+                  {(() => {
+                    const cur = ARCHETYPES.find((a) => a.id === archetype)
+                    return cur ? displayName(cur) : archetype
+                  })()}
+                </span>
+                <ChevronDown size={14} className="drawer-arch-chevron" />
+              </button>
+              {archOpen && (
+                <div className="drawer-arch-menu" role="listbox" aria-label={t('profile.archetype')}>
+                  {/* 8 型全员可选(2026-10-26 审阅会):合上只显示性格短名,展开下拉附 ≤12 字极简说明 */}
+                  {ARCHETYPES.map((a) => {
+                    const active = a.id === archetype
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        className={`drawer-arch-option ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          setArchOpen(false)
+                          if (a.id === archetype) return
+                          setArchetype(a.id)
+                          void commitPatch(bot.id, { archetype: a.id })
+                        }}
+                      >
+                        <span className="drawer-arch-option-label">
+                          {t('profile.archetypeOption', {
+                            name: displayName(a),
+                            blurb: isEn() ? a.shortBlurbEn : a.shortBlurb
+                          })}
+                        </span>
+                        {active && <Check size={14} className="drawer-arch-check" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="drawer-inline-field drawer-persona-field">
+            <label className="field-label drawer-inline-label">{t('profile.persona')}</label>
+            <button
+              type="button"
+              className="input drawer-sub-entry-btn"
+              onClick={() => {
+                flushTextDraft(false)
+                setSubPage('persona')
+              }}
+            >
+              <span className={`drawer-sub-entry-text ${persona.trim() ? '' : 'empty'}`}>
+                {persona.trim() || t('profile.personaEmpty')}
+              </span>
+              <ChevronRight size={14} className="drawer-sub-entry-chevron" />
+            </button>
+          </div>
 
           {error && <div className="wizard-error">{error}</div>}
 
@@ -411,10 +613,14 @@ export default function BotProfileDrawer({
           <div className="workspace-row">
             <input
               className="input"
-              value={workspacePath}
+              value={workspaceFocused ? workspacePath : compactPathDisplay(workspacePath)}
               title={workspacePath}
+              onFocus={() => setWorkspaceFocused(true)}
               onChange={(e) => setWorkspacePath(e.target.value)}
-              onBlur={() => flushTextDraft(false)}
+              onBlur={() => {
+                setWorkspaceFocused(false)
+                flushTextDraft(false)
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
               }}
@@ -438,6 +644,52 @@ export default function BotProfileDrawer({
               <ExternalLink size={14} />
             </button>
           </div>
+
+          {task && (
+            <>
+              <label className="field-label">
+                {t('profile.taskWorkspace')}
+                <span
+                  className="qmark"
+                  data-tip={t('profile.taskWorkspaceHint')}
+                  tabIndex={0}
+                  aria-label={t('profile.taskWorkspaceHint')}
+                >
+                  <CircleHelp size={13} />
+                </span>
+              </label>
+              <div className="workspace-row">
+                <input
+                  className="input"
+                  readOnly
+                  value={task.workdirPath ? compactPathDisplay(task.workdirPath) : ''}
+                  title={task.wtError ?? task.workdirPath ?? ''}
+                  placeholder={t('profile.taskWorkspacePlaceholder')}
+                />
+                <button
+                  type="button"
+                  className="icon-btn sm workspace-icon-btn"
+                  onClick={() => void pickTaskWorkdir()}
+                  title={t('profile.change')}
+                  aria-label={t('profile.change')}
+                >
+                  <FolderOpen size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn sm workspace-icon-btn"
+                  disabled={!task.workdirPath}
+                  onClick={() => {
+                    if (task.workdirPath) void api.openPath(task.workdirPath)
+                  }}
+                  title={t('profile.openTaskWorkspaceTip')}
+                  aria-label={t('profile.openTaskWorkspaceTip')}
+                >
+                  <ExternalLink size={14} />
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
 

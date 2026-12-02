@@ -41,6 +41,17 @@ describe('v3.0 浮岛 UI 回归守卫(静态源码契约)', () => {
     expect(drawer).toContain('flushDraftRef.current = flushTextDraft')
   })
 
+  it('抽屉角色提示词:入口位于性格下方权限上方,点击切侧栏二级页且纳入文本草稿冲刷', () => {
+    const archIdx = drawer.indexOf("t('profile.archetype')")
+    const navIdx = drawer.indexOf('drawer-sub-entry-btn')
+    const permIdx = drawer.indexOf("t('profile.permission')")
+    expect(archIdx).toBeGreaterThan(-1)
+    expect(navIdx).toBeGreaterThan(archIdx)
+    expect(permIdx).toBeGreaterThan(navIdx)
+    expect(drawer).toContain("if (subPage === 'persona')")
+    expect(drawer).toContain('d.persona.trim() !== s.persona.trim()')
+  })
+
   // 2026-12-01 审查修复:邮局双栏化后输入岛常驻、收件人即当前会话,但草稿整页共享——
   // 给 A 打了一半的信点左侧切到 B 会原样带过去;且 selectedPeer 初始为 null 时当前会话是
   // 「派生的最近一位」,新来信重排会把目标会话在用户脚下换掉。修复 = 钉住当前会话 + 切换即清草稿
