@@ -1,7 +1,7 @@
 ---
 title: 本地开发与质量闸
 description: 从 clone 到跑起来,以及提交前必须过的三道闸。
-updated: '2026-11-13'
+updated: '2026-12-02'
 appliesTo: '仓库 main 分支'
 ---
 
@@ -29,17 +29,24 @@ npm run dev
 
 ```
 src/
-  main/       主进程:会话、居民、工具、审批、技能、任务、账号、邮局
+  main/       主进程:会话、居民、工具、审批、技能、定时任务、任务会话、看板、记忆整理、账号、邮局
   preload/    预加载脚本与 IPC 桥
-  renderer/   渲染层(React),界面三入口:主窗口 / 图片查看器 / Markdown 阅读器
+  renderer/   渲染层(React):聊天、看板、自动化、邮局、技能中心、设置 + 图片查看器 / Markdown 阅读器
   shared/     主进程与渲染层共用的纯逻辑与类型
 scripts/      发版链、官网部署、文档站部署、质量闸辅助脚本
 tests/        unit(纯逻辑/源码契约)/ integration(真 TS 函数 + 内存 SQLite)
-website/      官网静态三页 + Worker 落地页
+website/      官网静态三页(日光海岸)+ Worker 落地页
 docs/         本文档站(独立 package.json,不进根 workspace)
 ```
 
 **约定:先想清楚代码属于哪一层。** `shared/` 只放无副作用的纯逻辑,主进程与渲染层都能 import;渲染层不许直接碰 Node API。
+
+### 命名公约:「任务」两个家族 + 看板一族
+
+- **定时任务族**(时间表驱动):表 `tasks` / `task_runs`、模块 `tasks.ts` / `tasks-core.ts`、类型 `BotTask`、界面 `AutomationsView`。
+- **任务会话族**(上下文隔离会话):表 `task_threads`、模块 `task-threads.ts`、类型 `TaskThreadInfo`。
+- **看板族**(进度投影,执行体恒为任务会话):表 `cards`、模块 `kanban.ts` / `kanban-core.ts`、类型 `BoardCard`、视图 `KanbanView`。
+- 口诀:裸 `Task*` = 定时任务;带 `Thread` = 任务会话;带 `Card` = 看板卡。
 
 ## 质量闸
 
