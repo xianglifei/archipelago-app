@@ -159,6 +159,8 @@ export function statusTextOf(status: string, failReason: string | null): string 
       return '待办'
     case 'active':
       return '进行中'
+    case 'paused':
+      return '已暂停'
     case 'done':
       return '已完成'
     case 'missed':
@@ -197,13 +199,15 @@ export function validateTaskDraft(
   draft: TaskDraftCore,
   permission: string,
   counts: ValidateCounts,
-  now = Date.now()
+  now = Date.now(),
+  forOwner = false
 ): { error: string } | { fireAt: number | null; nextFireAt: number; detail: TaskScheduleDetailCore | null } {
   // 拍板①:做事型仅全自动档;半自动接到做事请求要说清能力边界并指路转档,不硬登记
   if (draft.kind === 'act' && permission !== 'auto') {
     return {
-      error:
-        '这件任务到点要我自动办事(写文件、执行命令这类),需要「全自动」权限档位;你现在是半自动档。请如实跟岛主说:到点提醒没问题;要自动办事,得岛主先在 TA 的档案页把权限调成全自动,调好后再说一声,我马上登记——不要含糊答应。'
+      error: forOwner
+        ? '该居民当前为半自动档，做事型定时任务需要「全自动」权限。请先在居民档案中调整权限档位，或改为「提醒」类型。'
+        : '这件任务到点要我自动办事(写文件、执行命令这类),需要「全自动」权限档位;你现在是半自动档。请如实跟岛主说:到点提醒没问题;要自动办事,得岛主先在 TA 的档案页把权限调成全自动,调好后再说一声,我马上登记——不要含糊答应。'
     }
   }
   let fireAt: number | null = null
@@ -211,13 +215,23 @@ export function validateTaskDraft(
   let detail: TaskScheduleDetailCore | null = null
   if (draft.schedule === 'once') {
     fireAt = draft.fireAt ? parseOnceAt(draft.fireAt) : null
-    if (!fireAt) return { error: '一次性任务需要 fire_at(触发时刻,如 2026-10-29T20:00),这个格式我读不出来。' }
-    if (fireAt <= now + MIN_LEAD_MS) {
+    if (!fireAt) {
       return {
-        error: `这个时刻(${humanWhen(fireAt, new Date(now))})已经到了或马上就到——现在就能做的事不用登记任务,直接办;要登记的请给我一个至少一分钟以后的时刻。`
+        error: forOwner
+          ? '请选择有效的触发日期和时间。'
+          : '一次性任务需要 fire_at(触发时刻,如 2026-10-29T20:00),这个格式我读不出来。'
       }
     }
-    if (fireAt > now + MAX_FUTURE_MS) return { error: '超过 90 天的任务我记不牢,到时候再跟我说一声。' }
+    if (fireAt <= now + MIN_LEAD_MS) {
+      return {
+        error: forOwner
+          ? '触发时刻必须至少在 1 分钟以后。'
+          : `这个时刻(${humanWhen(fireAt, new Date(now))})已经到了或马上就到——现在就能做的事不用登记任务,直接办;要登记的请给我一个至少一分钟以后的时刻。`
+      }
+    }
+    if (fireAt > now + MAX_FUTURE_MS) {
+      return { error: forOwner ? '一次性任务最远支持 90 天以内。' : '超过 90 天的任务我记不牢,到时候再跟我说一声。' }
+    }
     nextFireAt = fireAt
   } else if (draft.schedule === 'daily') {
     if (!draft.time) return { error: '每天型任务需要 time(触发时刻 HH:MM)。' }
@@ -232,7 +246,9 @@ export function validateTaskDraft(
   } else if (draft.schedule === 'hourly') {
     if (counts.hourlyActive >= HOURLY_ACTIVE_LIMIT) {
       return {
-        error: `每小时一次的任务同时最多 ${HOURLY_ACTIVE_LIMIT} 件(真跑一次真花一次积分),已经满了。先取消一件旧的,或跟岛主商量改成每天固定时刻。`
+        error: forOwner
+          ? `该居民每小时一次的定时任务已达上限（最多 ${HOURLY_ACTIVE_LIMIT} 件），请先暂停或删除旧任务。`
+          : `每小时一次的任务同时最多 ${HOURLY_ACTIVE_LIMIT} 件(真跑一次真花一次积分),已经满了。先取消一件旧的,或跟岛主商量改成每天固定时刻。`
       }
     }
     nextFireAt = now + 3600_000
@@ -241,7 +257,11 @@ export function validateTaskDraft(
   }
   if (nextFireAt === null) return { error: '时间参数无效,登记不上。' }
   if (counts.active >= TASK_ACTIVE_LIMIT) {
-    return { error: `我的任务清单满了(最多同时 ${TASK_ACTIVE_LIMIT} 件进行中)。先取消一件旧的再登记。` }
+    return {
+      error: forOwner
+        ? `该居民进行中的定时任务已达上限（最多 ${TASK_ACTIVE_LIMIT} 件），请先暂停或删除旧任务。`
+        : `我的任务清单满了(最多同时 ${TASK_ACTIVE_LIMIT} 件进行中)。先取消一件旧的再登记。`
+    }
   }
   return { fireAt, nextFireAt, detail }
 }

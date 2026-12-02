@@ -33,7 +33,17 @@ import { ensureWorkspaceDir } from './workspace'
 import { expandHomePath, isMdReaderSender, openMdReader, readTextForMdReader } from './md-reader'
 import { isImgViewerSender, openImgViewer } from './img-viewer'
 import { botCapabilities } from './tools'
-import { botTaskEntries, cancelTaskByOwner } from './tasks'
+import {
+  botTaskEntries,
+  cancelTaskByOwner,
+  clearArchivedTasksByOwner,
+  createTaskByOwner,
+  deleteTaskByOwner,
+  listAllTaskEntries,
+  runTaskNowByOwner,
+  setTaskPausedByOwner,
+  updateTaskByOwner
+} from './tasks'
 import { closeTaskThread, createTaskThread, getTaskThread, listTaskThreads, renameTaskThread } from './task-threads'
 import { cardDone, cardsPrefsGet, cardsPrefsSet, createCard, deleteCard, listCards, runCard, undoneCard, updateCard } from './kanban'
 import { memoryPrefsGet, memoryPrefsSave } from './memory-curation'
@@ -222,6 +232,25 @@ export function registerIpc(): void {
 
   ipcMain.handle(IPC.TasksCancel, (_e, { taskId, botId }: { taskId: string; botId: string }) => {
     cancelTaskByOwner(taskId, botId)
+  })
+
+  // 自动化页(2026-12-02):全岛定时任务集中管理(聚合列表/新建/编辑/启停/删除/清历史/立即运行)
+  ipcMain.handle(IPC.TasksListAll, (): BotTask[] => listAllTaskEntries())
+  ipcMain.handle(IPC.TaskCreate, (_e, input: import('@shared/types').OwnerTaskInput): BotTask => createTaskByOwner(input))
+  ipcMain.handle(
+    IPC.TaskUpdate,
+    (_e, { taskId, input }: { taskId: string; input: import('@shared/types').OwnerTaskInput }): BotTask =>
+      updateTaskByOwner(taskId, input)
+  )
+  ipcMain.handle(IPC.TaskSetPaused, (_e, { taskId, paused }: { taskId: string; paused: boolean }): BotTask =>
+    setTaskPausedByOwner(taskId, paused)
+  )
+  ipcMain.handle(IPC.TaskDelete, (_e, taskId: string) => {
+    deleteTaskByOwner(taskId)
+  })
+  ipcMain.handle(IPC.TaskClearArchive, (): number => clearArchivedTasksByOwner())
+  ipcMain.handle(IPC.TaskRunNow, (_e, taskId: string) => {
+    runTaskNowByOwner(taskId)
   })
 
   ipcMain.handle(IPC.SkillsUninstall, (_e, { skillId, botId }: { skillId: number; botId: string }) => {

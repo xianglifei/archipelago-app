@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Megaphone, Share2, UsersRound } from 'lucide-react'
 import type { GroupInfo, GroupMessage, GroupThinkingState, MessageAttachment } from '@shared/types'
 import { api, onGroupDelta, onGroupDone, onGroupError, onGroupStep, onGroupTurnStart, onGroupUserAdded } from '../api'
@@ -13,6 +13,7 @@ import { ChatSelectionBar, ExportStatusNote } from './ChatSelectionBar'
 import { useMessageExport } from '../utils/useMessageExport'
 import { useTranslation } from '../i18n'
 import { chatErrorText } from '../chat-error'
+import { formatChatDivider, formatClockTime, formatFullStamp, shouldShowTimeDivider } from '../utils/time'
 
 // 群聊(M5):值守管理员默认应答,@点名传棒;多条消息排队依次处理
 // 三轮评审:顶部只留群名(值守/成员副标题行取消),右上角进群管理右侧栏
@@ -212,63 +213,87 @@ export default function GroupView({
             <p>{t('group.empty', { name: admin?.name ?? 'Momo' })}</p>
           </div>
         )}
-        {messages.map((m, i) =>
-          m.senderType === 'user' ? (
-            <div className="msg user" key={m.id}>
-              {exporter.selecting && (
-                <button
-                  type="button"
-                  className={`select-check${exporter.selectedIds.has(m.id) ? ' on' : ''}`}
-                  aria-pressed={exporter.selectedIds.has(m.id)}
-                  aria-label={t('chat.exportCheck')}
-                  onClick={() => exporter.toggle(m.id)}
-                >
-                  <Check size={12} />
-                </button>
-              )}
-              <div className="user-col">
-                <QuoteCards quotes={m.meta?.quotes} />
-                <UserAttachments attachments={m.attachments ?? []} />
-                {m.content.trim() ? (
-                  <div className="bubble user-bubble" data-quote-source="user">
-                    {m.content}
-                  </div>
-                ) : null}
-              </div>
+        {messages.map((m, i) => {
+          const prevIso = i > 0 ? messages[i - 1]?.createdAt : null
+          const divider = shouldShowTimeDivider(prevIso, m.createdAt) ? (
+            <div className="msg-date-divider">
+              <span>{formatChatDivider(m.createdAt)}</span>
             </div>
+          ) : null
+          return m.senderType === 'user' ? (
+            <Fragment key={m.id}>
+              {divider}
+              <div className="msg user">
+                {exporter.selecting && (
+                  <button
+                    type="button"
+                    className={`select-check${exporter.selectedIds.has(m.id) ? ' on' : ''}`}
+                    aria-pressed={exporter.selectedIds.has(m.id)}
+                    aria-label={t('chat.exportCheck')}
+                    onClick={() => exporter.toggle(m.id)}
+                  >
+                    <Check size={12} />
+                  </button>
+                )}
+                <div className="user-col">
+                  <QuoteCards quotes={m.meta?.quotes} />
+                  <UserAttachments attachments={m.attachments ?? []} />
+                  {m.content.trim() ? (
+                    <div className="bubble user-bubble" data-quote-source="user">
+                      {m.content}
+                    </div>
+                  ) : null}
+                  {m.createdAt && (
+                    <time className="msg-time" dateTime={m.createdAt} title={formatFullStamp(m.createdAt)}>
+                      {formatClockTime(m.createdAt)}
+                    </time>
+                  )}
+                </div>
+              </div>
+            </Fragment>
           ) : (
             // 二轮评审:群聊多居民发言,气泡头像加回(比旧版大)且保留名字行;单聊仍无头像
-            <div className="msg assistant" key={m.id}>
-              {exporter.selecting && (
-                <button
-                  type="button"
-                  className={`select-check${exporter.selectedIds.has(m.id) ? ' on' : ''}`}
-                  aria-pressed={exporter.selectedIds.has(m.id)}
-                  aria-label={t('chat.exportCheck')}
-                  onClick={() => exporter.toggle(m.id)}
-                >
-                  <Check size={12} />
-                </button>
-              )}
-              <ResidentAvatar
-                appearance={group.members.find((x) => x.id === m.botId)?.appearance ?? null}
-                fallbackName={m.botName ?? t('group.residentFallback')}
-                fallbackColor={m.botColor}
-                size="big"
-              />
-              <div className="msg-col">
-                <div className="msg-name">{m.botName}</div>
-                <div className="bubble bot-bubble" data-quote-source="assistant" data-quote-bot={m.botName ?? undefined}>
-                  {/* 相对路径按发言居民的工作区解析(2026-11-06 后缀规则) */}
-                  <WorkspaceBaseContext.Provider value={group.members.find((x) => x.id === m.botId)?.workspacePath ?? null}>
-                    <Markdown content={m.content} />
-                  </WorkspaceBaseContext.Provider>
+            <Fragment key={m.id}>
+              {divider}
+              <div className="msg assistant">
+                {exporter.selecting && (
+                  <button
+                    type="button"
+                    className={`select-check${exporter.selectedIds.has(m.id) ? ' on' : ''}`}
+                    aria-pressed={exporter.selectedIds.has(m.id)}
+                    aria-label={t('chat.exportCheck')}
+                    onClick={() => exporter.toggle(m.id)}
+                  >
+                    <Check size={12} />
+                  </button>
+                )}
+                <ResidentAvatar
+                  appearance={group.members.find((x) => x.id === m.botId)?.appearance ?? null}
+                  fallbackName={m.botName ?? t('group.residentFallback')}
+                  fallbackColor={m.botColor}
+                  size="big"
+                />
+                <div className="msg-col">
+                  <div className="msg-name">{m.botName}</div>
+                  <div className="bubble bot-bubble" data-quote-source="assistant" data-quote-bot={m.botName ?? undefined}>
+                    {/* 相对路径按发言居民的工作区解析(2026-11-06 后缀规则) */}
+                    <WorkspaceBaseContext.Provider value={group.members.find((x) => x.id === m.botId)?.workspacePath ?? null}>
+                      <Markdown content={m.content} />
+                    </WorkspaceBaseContext.Provider>
+                  </div>
+                  <div className="msg-meta-row">
+                    {m.createdAt && (
+                      <time className="msg-time" dateTime={m.createdAt} title={formatFullStamp(m.createdAt)}>
+                        {formatClockTime(m.createdAt)}
+                      </time>
+                    )}
+                    {m.content && <MessageActions text={m.content} always={i === messages.length - 1 && !stream} />}
+                  </div>
                 </div>
-                {m.content && <MessageActions text={m.content} always={i === messages.length - 1 && !stream} />}
               </div>
-            </div>
+            </Fragment>
           )
-        )}
+        })}
         {stream && stream.text.length > 0 && (
           <div className="msg assistant">
             <ResidentAvatar
