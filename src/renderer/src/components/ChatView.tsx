@@ -523,10 +523,12 @@ export default function ChatView({
                       onClick={() => void changeWorkdir()}
                     >
                       <Folder size={11} />
-                      {t('task.workdirChip', {
-                        dir: task.workdirPath.replace(/^.*[/\\]/, ''),
-                        ref: task.wtState === 'error' ? '⚠' : (task.wtBranch ?? t('task.workdirDirect'))
-                      })}
+                      <span className="task-workdir-chip-text">
+                        {t('task.workdirChip', {
+                          dir: task.workdirPath.replace(/^.*[/\\]/, ''),
+                          ref: task.wtState === 'error' ? '⚠' : (task.wtBranch ?? t('task.workdirDirect'))
+                        })}
+                      </span>
                     </button>
                   )}
                 </div>

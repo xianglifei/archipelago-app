@@ -263,6 +263,7 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
             <BotProfileDrawer
               /* 0.9.2 自走查(D3):去掉 key——切居民时面板保持挂载,页签与滚动位置不重置,仅内容随 bot 刷新 */
               bot={profileBot}
+              task={activeThread && activeThread.botId === profileBot.id ? activeThread : undefined}
               onClose={() => setProfileBotId(null)}
               onChanged={() => {
                 api.botsList().then(setBots).catch(console.error)

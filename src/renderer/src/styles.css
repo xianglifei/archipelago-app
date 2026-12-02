@@ -1063,10 +1063,18 @@ a {
   font-family: inherit;
   cursor: pointer;
   max-width: 260px;
+  vertical-align: middle;
+}
+
+.task-workdir-chip svg {
+  flex-shrink: 0;
+}
+
+.task-workdir-chip-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: middle;
 }
 
 .task-workdir-chip:hover {
@@ -8847,6 +8855,244 @@ a {
   box-shadow:
     0 1px 3px rgba(15, 23, 30, 0.11),
     0 0 0 0.5px rgba(15, 23, 30, 0.06);
+}
+
+/* 居民档案·性格单行自绘下拉:合上时右对齐 136px 仅展示短名,展开下拉浮层展示完整说明 */
+.drawer-arch-picker {
+  position: relative;
+  width: 136px;
+  flex: none;
+}
+
+.drawer-arch-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px 6px 10px;
+  text-align: left;
+  cursor: pointer;
+  background: #ffffff;
+}
+
+.drawer-arch-trigger.open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-weak);
+}
+
+.drawer-arch-trigger-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-arch-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.14s ease;
+}
+
+.drawer-arch-trigger.open .drawer-arch-chevron {
+  transform: rotate(180deg);
+}
+
+.drawer-arch-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 278px;
+  max-height: 290px;
+  overflow-y: auto;
+  z-index: 30;
+  padding: 4px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 30, 0.12);
+  box-shadow:
+    0 10px 28px rgba(15, 23, 30, 0.12),
+    0 2px 6px rgba(15, 23, 30, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.drawer-arch-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.drawer-arch-option:hover {
+  background: #f5f7f8;
+}
+
+.drawer-arch-option.active {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.drawer-arch-option-label {
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.drawer-arch-check {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+/* 居民档案·角色提示词入口行:左标签不可点,右侧 136px 拟输入框控件与上方三行对齐,预览前几字+右箭头进二级页 */
+.drawer-persona-field {
+  margin-top: 4px;
+}
+
+.drawer-inline-field .drawer-sub-entry-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px 6px 10px;
+  text-align: left;
+  cursor: pointer;
+  background: #ffffff;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.drawer-sub-entry-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.drawer-sub-entry-text.empty {
+  color: var(--muted);
+  opacity: 0.72;
+}
+
+.drawer-sub-entry-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.drawer-inline-field .drawer-sub-entry-btn:hover {
+  background: #f5f7f8;
+  border-color: rgba(15, 23, 30, 0.18);
+}
+
+.drawer-inline-field .drawer-sub-entry-btn:hover .drawer-sub-entry-chevron {
+  color: var(--text);
+  transform: translateX(1px);
+}
+
+/* 居民档案·侧栏二级页(角色提示词编辑器):顶部返回 + 占满剩余高度的大文本框 + 底部保存栏 */
+.drawer.drawer-subpage {
+  overflow-y: hidden;
+}
+
+.drawer-sub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(15, 23, 30, 0.08);
+}
+
+.drawer-sub-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  padding: 4px 8px 4px 4px;
+  margin-left: -4px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.drawer-back-btn:hover {
+  background: rgba(15, 23, 30, 0.05);
+}
+
+.drawer-sub-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.drawer-sub-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.drawer-sub-bot {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.drawer-persona-editor {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 240px;
+  resize: none;
+  padding: 12px;
+  line-height: 1.65;
+  font-size: 13px;
+  font-family: inherit;
+  overflow-y: auto;
+}
+
+.drawer-sub-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.drawer-sub-count {
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 /* 看板页视觉统一(2026-12-01 走查):整张浮岛与头部统一纯白底,四列为柔和浅雾灰槽(#f5f7f8),
