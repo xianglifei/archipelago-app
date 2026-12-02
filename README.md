@@ -89,7 +89,7 @@ npm run dist
 | `src/renderer/` | React 界面：聊天、邮局、技能中心、设置 |
 | `src/shared/` | 主进程与界面共享的类型、协议与目录 |
 | `tests/` | Vitest 单元与集成测试 |
-| `website/` | 官网静态站（三页 + Cloudflare Workers 部署配置） |
+| `website/` | 官网静态站（日光海岸三页：首页、新功能、下载页 + Cloudflare Workers 部署配置） |
 | `scripts/` | 发版、官网、素材等工程脚本 |
 | `docs/readme/` | README 配图与生成方式 |
 
