@@ -1,0 +1,341 @@
+<!doctype html>
+<!--
+  群岛 Archipelago · 文档站配图 mock：左侧「自动化」全岛定时任务集中管理页（v1.9.0「浮岛工坊」）
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>群岛 · 自动化管理页 mock</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #14191f;
+        --muted: #55606e;
+        --border: rgba(15, 23, 30, 0.09);
+        --accent: #196b62;
+        --accent-weak: rgba(25, 107, 98, 0.095);
+        --canvas-bg:
+          radial-gradient(900px 520px at 14% 0%, rgba(25, 107, 98, 0.08), transparent 65%),
+          radial-gradient(700px 460px at 92% 100%, rgba(56, 139, 173, 0.065), transparent 65%),
+          #eef2f3;
+        --shadow-island: 0 1px 2px rgba(15, 23, 30, 0.04), 0 8px 28px rgba(15, 23, 30, 0.055);
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1320px; height: 780px; overflow: hidden; }
+      body {
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(900px 500px at 10% 0%, rgba(25, 107, 98, 0.1), transparent 60%),
+          radial-gradient(760px 460px at 94% 100%, rgba(56, 139, 173, 0.1), transparent 60%),
+          linear-gradient(160deg, #e2e8e9 0%, #dbe2e3 55%, #d6dedf 100%);
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+        font-size: 13.5px;
+        color: var(--text);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+      .app-window {
+        position: relative;
+        width: 1280px;
+        height: 740px;
+        display: flex;
+        gap: 10px;
+        padding: 10px 10px 10px 0;
+        overflow: hidden;
+        border-radius: 13px;
+        border: 1px solid rgba(15, 23, 30, 0.1);
+        background: var(--canvas-bg);
+        box-shadow: 0 36px 84px rgba(35, 55, 49, 0.2), 0 6px 20px rgba(35, 55, 49, 0.09);
+      }
+      .traffic { position: absolute; left: 16px; top: 14px; z-index: 2; display: flex; gap: 8px; }
+      .traffic i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+      .traffic i:nth-child(1) { background: #ff5f57; }
+      .traffic i:nth-child(2) { background: #febc2e; }
+      .traffic i:nth-child(3) { background: #28c840; }
+
+      .nav-rail { width: 84px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; }
+      .rail-traffic { width: 100%; height: 48px; }
+      .rail-btn { width: 44px; height: 44px; margin: 3px 0; border-radius: 12px; display: grid; place-items: center; color: var(--muted); }
+      .rail-btn.active { background: rgba(255,255,255,0.92); color: var(--accent); box-shadow: 0 1px 2px rgba(15,23,30,0.06), 0 4px 12px rgba(15,23,30,0.06); }
+      .rail-spacer { flex: 1; }
+
+      .auto-island {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        border-radius: 16px;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 30, 0.08);
+        box-shadow: var(--shadow-island);
+        overflow: hidden;
+      }
+
+      .auto-inner {
+        width: 100%;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 24px 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .auto-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+      }
+      .auto-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+      .auto-sub { font-size: 13px; color: var(--muted); }
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 15px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      /* 居民筛选条 */
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .filter-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(15, 23, 30, 0.1);
+        background: #ffffff;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .filter-chip.active {
+        background: var(--accent-weak);
+        border-color: rgba(25, 107, 98, 0.25);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .avatar-xs { position: relative; width: 18px; height: 18px; flex-shrink: 0; }
+      .avatar-xs img.body { width: 100%; height: 100%; object-fit: contain; display: block; }
+      .avatar-xs img.eyes { position: absolute; }
+
+      /* 双列卡片 */
+      .auto-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .auto-card {
+        border: 1px solid rgba(15, 23, 30, 0.09);
+        border-radius: 14px;
+        padding: 16px 18px;
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 30, 0.03);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .auto-card.paused { background: #fafbfc; opacity: 0.78; }
+      .ac-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .ac-name { font-size: 15px; font-weight: 700; }
+      .switch {
+        width: 36px;
+        height: 20px;
+        border-radius: 999px;
+        background: var(--accent);
+        position: relative;
+        flex-shrink: 0;
+      }
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.18);
+      }
+      .switch.off { background: #cbd5e1; }
+      .switch.off::after { right: auto; left: 2px; }
+
+      .ac-schedule {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .auto-card.paused .ac-schedule { color: var(--muted); }
+      .ac-prompt {
+        font-size: 12.5px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .ac-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 10px;
+        border-top: 1px solid rgba(15, 23, 30, 0.06);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .ac-owner { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+      .ac-btns { display: inline-flex; align-items: center; gap: 6px; }
+      .ac-btn {
+        padding: 4px 9px;
+        border-radius: 7px;
+        border: 1px solid rgba(15, 23, 30, 0.11);
+        background: #fff;
+        color: var(--text);
+        font-size: 11.5px;
+        font-weight: 500;
+      }
+      .ac-status {
+        font-size: 11.5px;
+        color: #15803d;
+        font-weight: 500;
+      }
+      .ac-status.muted { color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <div class="app-window">
+      <div class="traffic"><i></i><i></i><i></i></div>
+      <nav class="nav-rail">
+        <div class="rail-traffic"></div>
+        <div class="rail-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg></div>
+        <div class="rail-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg></div>
+        <div class="rail-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" /></svg></div>
+        <div class="rail-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M8 7v7" /><path d="M12 7v4" /><path d="M16 7v9" /></svg></div>
+        <div class="rail-btn active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h5" /><path d="M17.5 17.5 16 16.3V14" /><circle cx="16" cy="16" r="6" /></svg></div>
+        <div class="rail-spacer"></div>
+        <div class="rail-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></div>
+      </nav>
+
+      <main class="auto-island">
+        <div class="auto-inner">
+          <header class="auto-head">
+            <div>
+              <div class="auto-title">自动化</div>
+              <div class="auto-sub">集中查看与管理全岛居民的定时任务，到点后在对应居民单聊里自主执行并汇报。</div>
+            </div>
+            <span class="btn-primary">＋ 新建自动化</span>
+          </header>
+
+          <div class="filter-bar">
+            <span class="filter-chip active">全部居民 (4)</span>
+            <span class="filter-chip">
+              <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/09_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/L08.png" style="left:50%;top:45%;width:34%;transform:translate(-50%,-50%)" /></span>
+              Momo (2)
+            </span>
+            <span class="filter-chip">
+              <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/05_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/E31.png" style="left:50%;top:55%;width:43.5%;transform:translate(-50%,-50%)" /></span>
+              用户增长 (1)
+            </span>
+            <span class="filter-chip">
+              <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/10_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/E31.png" style="left:50%;top:50%;width:43.5%;transform:translate(-50%,-50%)" /></span>
+              文案高手 (1)
+            </span>
+          </div>
+
+          <section class="auto-grid">
+            <div class="auto-card">
+              <div class="ac-top">
+                <span class="ac-name">早间科技与 AI 简报</span>
+                <span class="switch"></span>
+              </div>
+              <div class="ac-schedule">每天 08:30 · 下次触发：明天 08:30</div>
+              <div class="ac-prompt">检索过去 24 小时 AI 工具与独立产品动态，提炼 5 条要点，附来源链接写进单聊。</div>
+              <div class="ac-foot">
+                <span class="ac-owner">
+                  <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/09_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/L08.png" style="left:50%;top:45%;width:34%;transform:translate(-50%,-50%)" /></span>
+                  Momo · <span class="ac-status">今日已执行</span>
+                </span>
+                <span class="ac-btns">
+                  <span class="ac-btn">立即运行</span>
+                  <span class="ac-btn">详情</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="auto-card">
+              <div class="ac-top">
+                <span class="ac-name">周五项目进度汇总</span>
+                <span class="switch"></span>
+              </div>
+              <div class="ac-schedule">每周五 17:30 · 下次触发：本周五 17:30</div>
+              <div class="ac-prompt">整理本周看板已完成卡片与待审阅事项，生成一份给团队的周报草稿放到 产出/周报/。</div>
+              <div class="ac-foot">
+                <span class="ac-owner">
+                  <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/09_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/L08.png" style="left:50%;top:45%;width:34%;transform:translate(-50%,-50%)" /></span>
+                  Momo · <span class="ac-status">上周已执行</span>
+                </span>
+                <span class="ac-btns">
+                  <span class="ac-btn">立即运行</span>
+                  <span class="ac-btn">详情</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="auto-card">
+              <div class="ac-top">
+                <span class="ac-name">竞品官网价格变动巡检</span>
+                <span class="switch"></span>
+              </div>
+              <div class="ac-schedule">每周一 10:00 · 下次触发：下周一 10:00</div>
+              <div class="ac-prompt">检查 3 家核心竞品的定价页是否有套餐调整或促销变化，无变化则一句带过。</div>
+              <div class="ac-foot">
+                <span class="ac-owner">
+                  <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/05_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/E31.png" style="left:50%;top:55%;width:43.5%;transform:translate(-50%,-50%)" /></span>
+                  用户增长 · <span class="ac-status">本周已执行</span>
+                </span>
+                <span class="ac-btns">
+                  <span class="ac-btn">立即运行</span>
+                  <span class="ac-btn">详情</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="auto-card paused">
+              <div class="ac-top">
+                <span class="ac-name">社媒选题灵感收集</span>
+                <span class="switch off"></span>
+              </div>
+              <div class="ac-schedule">已暂停 · 原计划每周三 14:00</div>
+              <div class="ac-prompt">搜集近期高赞开发者工具讨论贴，整理 3 个适合做短视频的选题角度。</div>
+              <div class="ac-foot">
+                <span class="ac-owner">
+                  <span class="avatar-xs"><img class="body" src="../../src/renderer/src/assets/avatars/bodies/10_A.png" /><img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/E31.png" style="left:50%;top:50%;width:43.5%;transform:translate(-50%,-50%)" /></span>
+                  文案高手 · <span class="ac-status muted">已停用</span>
+                </span>
+                <span class="ac-btns">
+                  <span class="ac-btn">立即运行</span>
+                  <span class="ac-btn">详情</span>
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

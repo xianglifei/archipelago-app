@@ -1,0 +1,437 @@
+<!doctype html>
+<!--
+  群岛 Archipelago · 文档站配图 mock：审批卡与回合改动文件卡（v1.9.0「浮岛工坊」）
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>群岛 · 审批卡与改动文件卡 mock</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #14191f;
+        --muted: #55606e;
+        --border: rgba(15, 23, 30, 0.09);
+        --accent: #196b62;
+        --accent-weak: rgba(25, 107, 98, 0.095);
+        --amber: #b4690e;
+        --amber-bg: #fffaf0;
+        --amber-border: rgba(180, 105, 14, 0.28);
+        --soft: #eceff3;
+        --canvas-bg:
+          radial-gradient(900px 520px at 14% 0%, rgba(25, 107, 98, 0.08), transparent 65%),
+          radial-gradient(700px 460px at 92% 100%, rgba(56, 139, 173, 0.065), transparent 65%),
+          #eef2f3;
+        --shadow-island: 0 1px 2px rgba(15, 23, 30, 0.04), 0 8px 28px rgba(15, 23, 30, 0.055);
+      }
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      html, body { width: 1280px; height: 780px; overflow: hidden; }
+
+      body {
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(900px 500px at 10% 0%, rgba(25, 107, 98, 0.1), transparent 60%),
+          radial-gradient(760px 460px at 94% 100%, rgba(56, 139, 173, 0.1), transparent 60%),
+          linear-gradient(160deg, #e2e8e9 0%, #dbe2e3 55%, #d6dedf 100%);
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+        font-size: 14px;
+        color: var(--text);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      .app-window {
+        position: relative;
+        width: 1240px;
+        height: 740px;
+        display: flex;
+        gap: 10px;
+        padding: 10px 10px 10px 0;
+        overflow: hidden;
+        border-radius: 13px;
+        border: 1px solid rgba(15, 23, 30, 0.1);
+        background: var(--canvas-bg);
+        box-shadow: 0 36px 84px rgba(35, 55, 49, 0.2), 0 6px 20px rgba(35, 55, 49, 0.09);
+      }
+
+      .traffic { position: absolute; left: 16px; top: 14px; z-index: 2; display: flex; gap: 8px; }
+      .traffic i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+      .traffic i:nth-child(1) { background: #ff5f57; }
+      .traffic i:nth-child(2) { background: #febc2e; }
+      .traffic i:nth-child(3) { background: #28c840; }
+
+      .nav-rail {
+        width: 84px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-bottom: 8px;
+      }
+      .rail-traffic { width: 100%; height: 48px; }
+      .rail-btn {
+        position: relative;
+        width: 44px;
+        height: 44px;
+        margin: 3px 0;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      .rail-btn.active {
+        background: rgba(255, 255, 255, 0.92);
+        color: var(--accent);
+        box-shadow: 0 1px 2px rgba(15,23,30,0.06), 0 4px 12px rgba(15,23,30,0.06);
+      }
+      .rail-spacer { flex: 1; }
+
+      .chat {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        border-radius: 16px;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 30, 0.08);
+        box-shadow: var(--shadow-island);
+        overflow: hidden;
+      }
+
+      /* 待审琥珀色顶线 */
+      .approval-bar-top {
+        height: 3px;
+        background: linear-gradient(90deg, #e29534, #f5b95b);
+      }
+
+      .chat-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 22px;
+        border-bottom: 1px solid rgba(15, 23, 30, 0.065);
+      }
+      .avatar {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        flex-shrink: 0;
+      }
+      .avatar img.body { width: 100%; height: 100%; object-fit: contain; display: block; }
+      .avatar img.eyes { position: absolute; pointer-events: none; }
+
+      .chat-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+      .badge {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--accent-weak);
+        color: var(--accent);
+      }
+      .pill-workdir {
+        margin-left: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: #f3f5f7;
+        color: var(--muted);
+        font-size: 11.5px;
+        font-weight: 500;
+      }
+      .pill-pending {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #fff5e5;
+        color: #a45b08;
+        font-size: 12px;
+        font-weight: 600;
+        border: 1px solid rgba(180, 105, 14, 0.2);
+      }
+      .pill-pending .dot { width: 7px; height: 7px; border-radius: 50%; background: #e29534; }
+
+      .chat-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px 28px 250px;
+        overflow: hidden;
+      }
+
+      .msg { display: flex; max-width: 82%; }
+      .msg.user { align-self: flex-end; }
+      .msg.assistant { align-self: flex-start; }
+      .msg-col { display: flex; flex-direction: column; min-width: 0; }
+      .user-col { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+
+      .bubble {
+        border-radius: 14px;
+        padding: 9px 14px;
+        line-height: 1.6;
+      }
+      .user-bubble {
+        background: #e8f3f1;
+        border: 1px solid rgba(25, 107, 98, 0.12);
+        border-radius: 14px 14px 4px 14px;
+      }
+      .bot-bubble {
+        background: #f8fafb;
+        border: 1px solid rgba(15, 23, 30, 0.08);
+        border-radius: 14px 14px 14px 4px;
+      }
+      .msg-time {
+        margin-top: 3px;
+        padding: 0 2px;
+        font-size: 11px;
+        color: var(--muted);
+        opacity: 0.56;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* 回合改动文件卡 */
+      .turn-files {
+        margin-top: 8px;
+        width: 560px;
+        border-radius: 12px;
+        border: 1px solid rgba(15, 23, 30, 0.09);
+        background: #ffffff;
+        overflow: hidden;
+      }
+      .turn-files-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        background: #f7f9fa;
+        border-bottom: 1px solid rgba(15, 23, 30, 0.06);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .turn-file-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        font-size: 12.5px;
+        border-bottom: 1px solid rgba(15, 23, 30, 0.05);
+      }
+      .turn-file-row:last-child { border-bottom: none; }
+      .file-name { font-weight: 600; color: var(--text); }
+      .file-dir { color: var(--muted); font-size: 11.5px; }
+      .file-diff { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; display: flex; gap: 6px; }
+      .diff-add { color: #16794c; font-weight: 600; }
+      .diff-del { color: #b9382e; font-weight: 600; }
+      .open-btn {
+        padding: 3px 8px;
+        border-radius: 6px;
+        border: 1px solid rgba(15, 23, 30, 0.12);
+        background: #fff;
+        font-size: 11.5px;
+        color: var(--text);
+      }
+
+      /* 底部审批卡（替换输入行） */
+      .approval-dock {
+        position: absolute;
+        left: 24px;
+        right: 24px;
+        bottom: 18px;
+        border-radius: 16px;
+        background: var(--amber-bg);
+        border: 1.5px solid var(--amber-border);
+        box-shadow: 0 12px 32px rgba(180, 105, 14, 0.12), 0 2px 6px rgba(15, 23, 30, 0.05);
+        padding: 16px 20px 15px;
+      }
+      .ap-top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .ap-icon {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: rgba(226, 149, 52, 0.16);
+        color: #b4690e;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .ap-title { font-size: 14.5px; font-weight: 700; color: #5b3406; }
+      .ap-tag {
+        margin-left: auto;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: rgba(180, 105, 14, 0.12);
+        color: #8c4f08;
+      }
+      .ap-desc {
+        font-size: 13px;
+        color: #6b471b;
+        margin-bottom: 10px;
+        line-height: 1.5;
+      }
+      .ap-cmd {
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 12.5px;
+        background: #ffffff;
+        border: 1px solid rgba(180, 105, 14, 0.2);
+        border-radius: 10px;
+        padding: 9px 13px;
+        color: #1f2937;
+        margin-bottom: 14px;
+      }
+      .ap-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .ap-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1px solid rgba(15, 23, 30, 0.14);
+        background: #ffffff;
+        color: var(--text);
+      }
+      .ap-btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+      .ap-btn.danger {
+        color: #9f352b;
+        border-color: rgba(159, 53, 43, 0.22);
+      }
+      .ap-btn.right { margin-left: auto; color: var(--muted); font-weight: 500; }
+      kbd {
+        font-family: -apple-system, BlinkMacSystemFont, monospace;
+        font-size: 11px;
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: rgba(15, 23, 30, 0.07);
+        color: inherit;
+      }
+      .ap-btn.primary kbd { background: rgba(255, 255, 255, 0.22); }
+    </style>
+  </head>
+  <body>
+    <div class="app-window">
+      <div class="traffic"><i></i><i></i><i></i></div>
+      <nav class="nav-rail">
+        <div class="rail-traffic"></div>
+        <div class="rail-btn active">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+        </div>
+        <div class="rail-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>
+        </div>
+        <div class="rail-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" /></svg>
+        </div>
+        <div class="rail-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M8 7v7" /><path d="M12 7v4" /><path d="M16 7v9" /></svg>
+        </div>
+        <div class="rail-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h5" /><path d="M17.5 17.5 16 16.3V14" /><circle cx="16" cy="16" r="6" /></svg>
+        </div>
+        <div class="rail-spacer"></div>
+        <div class="rail-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+        </div>
+      </nav>
+
+      <main class="chat">
+        <div class="approval-bar-top"></div>
+        <header class="chat-header">
+          <span class="avatar">
+            <img class="body" src="../../src/renderer/src/assets/avatars/bodies/05_A.png" alt="" />
+            <img class="eyes" src="../../src/renderer/src/assets/avatars/eyes/E31.png" alt="" style="left: 50%; top: 55%; width: 43.52%; transform: translate(-50.48%, -50.37%);" />
+          </span>
+          <div class="chat-title">
+            修复登录页样式
+            <span class="badge">任务会话</span>
+            <span class="pill-workdir">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              ~/Code/web-app · 独立工作树
+            </span>
+          </div>
+          <span class="pill-pending"><i class="dot"></i>等待你审批</span>
+        </header>
+
+        <div class="chat-body">
+          <div class="msg user">
+            <div class="user-col">
+              <div class="bubble user-bubble">把按钮对齐问题修一下，跑完测试没问题就推到远端分支。</div>
+              <time class="msg-time">14:12</time>
+            </div>
+          </div>
+
+          <div class="msg assistant">
+            <div class="msg-col">
+              <div class="bubble bot-bubble">
+                已完成样式修复与单元测试（18/18 通过），下面准备推送到远端分支。
+              </div>
+              <div class="turn-files">
+                <div class="turn-files-head">
+                  <span>本轮改动 2 个文件</span>
+                  <span>点击直接打开</span>
+                </div>
+                <div class="turn-file-row">
+                  <span class="file-name">LoginCard.tsx</span>
+                  <span class="file-dir">src/components/</span>
+                  <span class="file-diff"><span class="diff-add">+14</span><span class="diff-del">-6</span></span>
+                  <span class="open-btn">打开 ▾</span>
+                </div>
+                <div class="turn-file-row">
+                  <span class="file-name">login-card.md</span>
+                  <span class="file-dir">docs/</span>
+                  <span class="file-diff"><span class="diff-add">+28</span></span>
+                  <span class="open-btn">内置阅读</span>
+                </div>
+              </div>
+              <time class="msg-time">14:13</time>
+            </div>
+          </div>
+        </div>
+
+        <section class="approval-dock">
+          <div class="ap-top">
+            <span class="ap-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+            </span>
+            <span class="ap-title">需要批准：执行远端推送命令</span>
+            <span class="ap-tag">半自动档 · 批准当次有效</span>
+          </div>
+          <p class="ap-desc">推送到远程仓库，会公开或覆盖远端分支内容。拒绝后居民会停止该操作，不会绕道执行。</p>
+          <div class="ap-cmd">git push origin task/用户增长/a8f2c1</div>
+          <div class="ap-actions">
+            <span class="ap-btn danger">拒绝 <kbd>Esc</kbd></span>
+            <span class="ap-btn primary">允许这一次 <kbd>⏎</kbd></span>
+            <span class="ap-btn">本回合不再问 <kbd>⌘⏎</kbd></span>
+            <span class="ap-btn right">以后全自动 <kbd>⌥⏎</kbd></span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
