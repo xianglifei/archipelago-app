@@ -2,8 +2,8 @@
 <!--
   群岛 Archipelago · README 头图（手工复刻的界面示意图，不是真实截图）
 
-  按 v1.8.0「浮岛工坊」的主界面手工搭的静态 mock：84px 透明导航轨 / 284px 毛玻璃侧栏浮岛 /
-  纯白主工作区浮岛 / 底部悬浮输入岛，浮岛间距 10px、画布雾面渐变。
+  按 v1.9.0「浮岛工坊」的主界面手工搭的静态 mock：84px 透明导航轨（含自动化入口）/ 284px 毛玻璃侧栏浮岛 /
+  纯白主工作区浮岛（含居中时间分割线与消息轻量时间戳）/ 底部悬浮输入岛，浮岛间距 10px、画布雾面渐变。
   颜色、字号、间距、头像拼合口径均取自 src/renderer/src/styles.css（文件末尾 v3.0 段覆盖全局令牌）
   与 src/shared/avatar.ts。生成 PNG 的方式见同目录 README.md；改了这里记得重新出图。
 -->
@@ -526,9 +526,43 @@
         min-height: 0;
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 24px 28px 108px;
+        gap: 8px;
+        padding: 10px 28px 108px;
         overflow: hidden;
+      }
+
+      /* 对话居中时间分割线与气泡下方轻量时间戳（与 styles.css 同源） */
+      .msg-date-divider {
+        display: flex;
+        justify-content: center;
+        padding: 2px 0 2px;
+        user-select: none;
+      }
+
+      .msg-date-divider span {
+        font-size: 11.5px;
+        color: var(--muted);
+        opacity: 0.72;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: rgba(15, 23, 30, 0.04);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .msg-time {
+        display: block;
+        margin-top: 3px;
+        padding: 0 2px;
+        font-size: 11px;
+        line-height: 1.2;
+        color: var(--muted);
+        opacity: 0.56;
+        font-variant-numeric: tabular-nums;
+        user-select: none;
+      }
+
+      .msg.user .msg-time {
+        text-align: right;
       }
 
       .msg {
@@ -549,14 +583,14 @@
         display: flex;
         flex-direction: column;
         align-items: flex-end;
-        gap: 6px;
+        gap: 0;
         min-width: 0;
       }
 
       .bubble {
         border-radius: 14px;
-        padding: 10px 14px;
-        line-height: 1.65;
+        padding: 8px 14px;
+        line-height: 1.62;
         white-space: pre-wrap;
         word-break: break-word;
       }
@@ -650,7 +684,7 @@
 
       .chart-card {
         width: 504px;
-        padding: 12px 18px 13px;
+        padding: 9px 16px 10px;
         background:
           linear-gradient(180deg, rgba(25, 107, 98, 0.045), rgba(25, 107, 98, 0) 46%),
           #fff;
@@ -660,7 +694,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 10px;
+        margin-bottom: 6px;
         font-size: 11.5px;
         font-weight: 600;
       }
@@ -678,7 +712,7 @@
         display: flex;
         align-items: center;
         gap: 9px;
-        margin-top: 8px;
+        margin-top: 5px;
       }
 
       .chart-lbl {
@@ -690,7 +724,7 @@
 
       .chart-track {
         flex: 1;
-        height: 24px;
+        height: 18px;
         border-radius: 5px;
         background: repeating-linear-gradient(
           90deg,
@@ -1056,17 +1090,21 @@
         </header>
 
         <div class="chat-body">
+          <div class="msg-date-divider"><span>今天 09:02</span></div>
+
           <div class="msg assistant">
             <div class="msg-col">
               <div class="bubble bot-bubble md">
                 <p>早上好。今天的待办理出来了：竞品定价、周报，邮局还有两封没回的信。</p>
               </div>
+              <time class="msg-time">09:02</time>
             </div>
           </div>
 
           <div class="msg user">
             <div class="user-col">
               <div class="bubble user-bubble">先做竞品，其他往后放。把定价和卖点整理成一页放到产出/。</div>
+              <time class="msg-time">09:03</time>
             </div>
           </div>
 
@@ -1111,12 +1149,14 @@
                 </div>
                 <p>已经同步到「产品小队」群，文案高手在拟标题。</p>
               </div>
+              <time class="msg-time">09:04</time>
             </div>
           </div>
 
           <div class="msg user">
             <div class="user-col">
               <div class="bubble user-bubble">标题别喊口号，说清楚替谁省了什么时间。</div>
+              <time class="msg-time">09:06</time>
             </div>
           </div>
 
@@ -1125,6 +1165,7 @@
               <div class="bubble bot-bubble md">
                 <p>明白，我按这个方向回给 TA。</p>
               </div>
+              <time class="msg-time">09:06</time>
             </div>
           </div>
         </div>
