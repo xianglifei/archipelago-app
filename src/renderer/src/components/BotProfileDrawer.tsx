@@ -1066,8 +1066,8 @@ function TasksTab({ bot }: { bot: Bot }) {
 
   if (!tasks) return <p className="modal-lead">{t('common.loading')}</p>
 
-  const active = tasks.filter((x) => x.status === 'pending' || x.status === 'active')
-  const archive = tasks.filter((x) => x.status !== 'pending' && x.status !== 'active')
+  const active = tasks.filter((x) => x.status === 'pending' || x.status === 'active' || x.status === 'paused')
+  const archive = tasks.filter((x) => x.status !== 'pending' && x.status !== 'active' && x.status !== 'paused')
 
   return (
     <div className="tasks-panel">

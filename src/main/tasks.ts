@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow } from 'electron'
-import type { BotTask, BotTaskRun, ScheduleKind, TaskSchedule, TaskScheduleDetail, TaskStatus } from '@shared/types'
+import type {
+  BotTask,
+  BotTaskRun,
+  OwnerTaskInput,
+  ScheduleKind,
+  TaskSchedule,
+  TaskScheduleDetail,
+  TaskStatus
+} from '@shared/types'
 import { EV } from '@shared/ipc-channels'
 import { getDb, nowIso } from './store'
 import { getBot } from './bots'
@@ -9,6 +17,8 @@ import { audit } from './audit'
 import {
   advanceFrom,
   CATCHUP_WINDOW_MS,
+  HOURLY_ACTIVE_LIMIT,
+  MIN_LEAD_MS,
   scheduleTextOf,
   statusTextOf,
   TASK_ACTIVE_LIMIT,
@@ -85,6 +95,7 @@ function toBotTask(row: TaskRow): BotTask {
     failReason: row.fail_reason,
     nextFireAt: row.next_fire_at,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     scheduleText: scheduleTextOf(row.schedule, row.fire_at, detail),
     statusText: statusTextOf(row.status, row.fail_reason),
     runs: runsOf(row.id)
@@ -109,17 +120,25 @@ export interface SetTaskInput {
   sourceChat: string
 }
 
-function countActive(botId: string): number {
-  const row = getDb()
-    .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND status IN ('pending','active')")
-    .get(botId) as { n: number }
+function countActive(botId: string, excludeTaskId?: string): number {
+  const row = excludeTaskId
+    ? (getDb()
+        .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND status IN ('pending','active') AND id != ?")
+        .get(botId, excludeTaskId) as { n: number })
+    : (getDb()
+        .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND status IN ('pending','active')")
+        .get(botId) as { n: number })
   return row.n
 }
 
-function countHourlyActive(botId: string): number {
-  const row = getDb()
-    .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND schedule = 'hourly' AND status = 'active'")
-    .get(botId) as { n: number }
+function countHourlyActive(botId: string, excludeTaskId?: string): number {
+  const row = excludeTaskId
+    ? (getDb()
+        .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND schedule = 'hourly' AND status = 'active' AND id != ?")
+        .get(botId, excludeTaskId) as { n: number })
+    : (getDb()
+        .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND schedule = 'hourly' AND status = 'active'")
+        .get(botId) as { n: number })
   return row.n
 }
 
@@ -503,13 +522,296 @@ function settleTask(taskId: string, scheduledAt: number, result: { ok: boolean; 
   broadcastTasks(row.bot_id)
 }
 
-// ---- IPC 出口(档案「任务」页签) ----
+// ---- IPC 出口(档案「任务」页签 & 自动化集中管理页) ----
+
+function taskSortRank(status: TaskStatus): number {
+  if (ACTIVE_STATUSES.includes(status)) return 0
+  if (status === 'paused') return 1
+  return 2
+}
 
 export function botTaskEntries(botId: string): BotTask[] {
-  return listTaskRows(botId).map(toBotTask).sort((a, b) => {
-    const rank = (t: BotTask): number => (ACTIVE_STATUSES.includes(t.status) ? 0 : 1)
-    return rank(a) - rank(b)
+  return listTaskRows(botId)
+    .map(toBotTask)
+    .sort((a, b) => taskSortRank(a.status) - taskSortRank(b.status))
+}
+
+export function listAllTaskEntries(): BotTask[] {
+  const rows = getDb()
+    .prepare('SELECT * FROM tasks ORDER BY next_fire_at IS NULL, next_fire_at ASC, updated_at DESC, id DESC')
+    .all() as TaskRow[]
+  return rows.map(toBotTask).sort((a, b) => {
+    const rankDiff = taskSortRank(a.status) - taskSortRank(b.status)
+    if (rankDiff !== 0) return rankDiff
+    if (rankDiff === 0 && taskSortRank(a.status) === 0) {
+      return (a.nextFireAt ?? Number.MAX_SAFE_INTEGER) - (b.nextFireAt ?? Number.MAX_SAFE_INTEGER)
+    }
+    return b.updatedAt.localeCompare(a.updatedAt)
   })
+}
+
+export function createTaskByOwner(input: OwnerTaskInput): BotTask {
+  const bot = getBot(input.botId)
+  if (!bot) throw new Error('居民不存在或已离岛')
+  const title = input.title.trim()
+  if (!title) throw new Error('请填写任务标题')
+  const sourceQuote = input.sourceQuote.trim() || title
+
+  const checked = validateTaskDraft(
+    {
+      kind: input.kind,
+      schedule: input.schedule,
+      fireAt: input.fireAt,
+      time: input.time,
+      weekday: input.weekday,
+      weekdaysOnly: input.weekdaysOnly
+    },
+    bot.permission,
+    { active: countActive(bot.id), hourlyActive: countHourlyActive(bot.id) },
+    Date.now(),
+    true
+  )
+  if ('error' in checked) throw new Error(checked.error)
+
+  const nowIsoStr = nowIso()
+  const id = randomUUID()
+  getDb()
+    .prepare(
+      `INSERT INTO tasks (id, bot_id, kind, schedule, fire_at, schedule_detail, title, source_quote, source_chat,
+        status, fail_reason, defer_count, next_fire_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'dm', ?, NULL, 0, ?, ?, ?)`
+    )
+    .run(
+      id,
+      bot.id,
+      input.kind,
+      input.schedule,
+      checked.fireAt,
+      checked.detail ? JSON.stringify(checked.detail) : null,
+      title,
+      sourceQuote,
+      input.schedule === 'once' ? 'pending' : 'active',
+      checked.nextFireAt,
+      nowIsoStr,
+      nowIsoStr
+    )
+  audit(bot.id, 'set_task', { id, kind: input.kind, schedule: input.schedule, title, by: 'owner' })
+  broadcastTasks(bot.id)
+  const created = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow
+  return toBotTask(created)
+}
+
+export function updateTaskByOwner(taskId: string, input: OwnerTaskInput): BotTask {
+  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) as TaskRow | undefined
+  if (!row) throw new Error('任务不存在')
+  const bot = getBot(input.botId)
+  if (!bot) throw new Error('居民不存在或已离岛')
+  const title = input.title.trim()
+  if (!title) throw new Error('请填写任务标题')
+  const sourceQuote = input.sourceQuote.trim() || title
+
+  // 暂停态编辑后维持暂停(不触发上限拦截,但权限与时间参数仍需合法);活跃态或历史态编辑后进入生效态
+  const keepPaused = row.status === 'paused'
+  const checked = validateTaskDraft(
+    {
+      kind: input.kind,
+      schedule: input.schedule,
+      fireAt: input.fireAt,
+      time: input.time,
+      weekday: input.weekday,
+      weekdaysOnly: input.weekdaysOnly
+    },
+    bot.permission,
+    keepPaused
+      ? { active: 0, hourlyActive: 0 }
+      : { active: countActive(bot.id, taskId), hourlyActive: countHourlyActive(bot.id, taskId) },
+    Date.now(),
+    true
+  )
+  if ('error' in checked) throw new Error(checked.error)
+
+  const newStatus: TaskStatus = keepPaused ? 'paused' : input.schedule === 'once' ? 'pending' : 'active'
+  const nextFireAt = keepPaused ? null : checked.nextFireAt
+  getDb()
+    .prepare(
+      `UPDATE tasks SET bot_id = ?, kind = ?, schedule = ?, fire_at = ?, schedule_detail = ?, title = ?,
+        source_quote = ?, status = ?, fail_reason = NULL, defer_count = 0, next_fire_at = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(
+      bot.id,
+      input.kind,
+      input.schedule,
+      checked.fireAt,
+      checked.detail ? JSON.stringify(checked.detail) : null,
+      title,
+      sourceQuote,
+      newStatus,
+      nextFireAt,
+      nowIso(),
+      taskId
+    )
+  audit(bot.id, 'update_task', {
+    id: taskId,
+    title,
+    by: 'owner',
+    ...(row.bot_id !== bot.id ? { reassignedFrom: row.bot_id } : {})
+  })
+  broadcastTasks(bot.id)
+  if (row.bot_id !== bot.id) broadcastTasks(row.bot_id)
+  const updated = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) as TaskRow
+  return toBotTask(updated)
+}
+
+export function setTaskPausedByOwner(taskId: string, paused: boolean): BotTask {
+  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) as TaskRow | undefined
+  if (!row) throw new Error('任务不存在')
+
+  if (paused) {
+    if (!ACTIVE_STATUSES.includes(row.status as TaskStatus)) {
+      throw new Error('只有生效中的定时任务才能暂停')
+    }
+    getDb()
+      .prepare("UPDATE tasks SET status = 'paused', next_fire_at = NULL, defer_count = 0, updated_at = ? WHERE id = ?")
+      .run(nowIso(), taskId)
+    audit(row.bot_id, 'pause_task', { id: taskId, title: row.title, by: 'owner' })
+  } else {
+    if (row.status !== 'paused') {
+      throw new Error('只有已暂停的定时任务才能恢复')
+    }
+    const bot = getBot(row.bot_id)
+    if (!bot) throw new Error('归属居民已离岛，无法恢复')
+    if (row.kind === 'act' && bot.permission !== 'auto') {
+      throw new Error('该居民当前为半自动档，做事型定时任务需要「全自动」权限后才能恢复。')
+    }
+    if (countActive(row.bot_id, taskId) >= TASK_ACTIVE_LIMIT) {
+      throw new Error(`该居民进行中的定时任务已达上限（最多 ${TASK_ACTIVE_LIMIT} 件），请先暂停或删除其他任务。`)
+    }
+    if (row.schedule === 'hourly' && countHourlyActive(row.bot_id, taskId) >= HOURLY_ACTIVE_LIMIT) {
+      throw new Error(`该居民每小时一次的定时任务已达上限（最多 ${HOURLY_ACTIVE_LIMIT} 件），请先暂停或删除其他任务。`)
+    }
+    let nextFireAt: number | null
+    let newStatus: TaskStatus
+    if (row.schedule === 'once') {
+      if (!row.fire_at || row.fire_at <= Date.now() + MIN_LEAD_MS) {
+        throw new Error('该一次性任务的预定时间已过，请编辑新的触发时间后再启用。')
+      }
+      nextFireAt = row.fire_at
+      newStatus = 'pending'
+    } else {
+      nextFireAt = advanceFrom(row.schedule as 'once' | 'daily' | 'weekly' | 'hourly', detailOf(row))
+      if (nextFireAt === null) throw new Error('周期参数无效，请编辑后重试。')
+      newStatus = 'active'
+    }
+    getDb()
+      .prepare('UPDATE tasks SET status = ?, next_fire_at = ?, defer_count = 0, updated_at = ? WHERE id = ?')
+      .run(newStatus, nextFireAt, nowIso(), taskId)
+    audit(row.bot_id, 'resume_task', { id: taskId, title: row.title, by: 'owner' })
+  }
+
+  broadcastTasks(row.bot_id)
+  const updated = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) as TaskRow
+  return toBotTask(updated)
+}
+
+export function deleteTaskByOwner(taskId: string): void {
+  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) as TaskRow | undefined
+  if (!row) throw new Error('任务不存在')
+  const db = getDb()
+  db.transaction(() => {
+    db.prepare('DELETE FROM task_runs WHERE task_id = ?').run(taskId)
+    db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId)
+  })()
+  audit(row.bot_id, 'delete_task', { id: taskId, title: row.title, by: 'owner' })
+  broadcastTasks(row.bot_id)
+}
+
+export function clearArchivedTasksByOwner(): number {
+  const db = getDb()
+  const archived = db
+    .prepare("SELECT id, bot_id FROM tasks WHERE status IN ('done', 'missed', 'failed', 'canceled')")
+    .all() as { id: string; bot_id: string }[]
+  if (archived.length === 0) return 0
+  db.transaction(() => {
+    const delRuns = db.prepare('DELETE FROM task_runs WHERE task_id = ?')
+    const delTask = db.prepare('DELETE FROM tasks WHERE id = ?')
+    for (const row of archived) {
+      delRuns.run(row.id)
+      delTask.run(row.id)
+    }
+  })()
+  const botIds = new Set(archived.map((r) => r.bot_id))
+  for (const botId of botIds) broadcastTasks(botId)
+  return archived.length
+}
+
+/** 岛主手动试跑一次:走完整单聊回合与 task_runs 记账,绝不修改原任务的 status 与 next_fire_at */
+export function runTaskNowByOwner(taskId: string): void {
+  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) as TaskRow | undefined
+  if (!row) throw new Error('任务不存在')
+  const bot = getBot(row.bot_id)
+  if (!bot) throw new Error('归属居民已离岛，无法执行')
+  if (row.kind === 'act' && bot.permission !== 'auto') {
+    throw new Error('该居民当前为半自动档，做事型定时任务需要「全自动」权限后才能执行。')
+  }
+  if (firing.has(taskId) || isTurnActive(row.bot_id)) {
+    throw new Error('居民当前正在忙碌或该任务正在执行中，请稍后再试。')
+  }
+
+  const triggeredAt = Date.now()
+  firing.add(taskId)
+  const recordManualSettle = (result: { ok: boolean; code?: string }): void => {
+    const exists = getDb().prepare('SELECT 1 FROM tasks WHERE id = ?').get(taskId)
+    if (!exists) return
+    if (result.ok) {
+      insertRun(taskId, triggeredAt, 'ok', '手动立即执行')
+      audit(row.bot_id, 'task_run_now', { id: taskId, title: row.title, ok: true })
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send(EV.ChatSync, { botId: row.bot_id } satisfies { botId: string })
+      }
+    } else {
+      const note =
+        result.code === 'credits'
+          ? '手动执行失败：积分不足'
+          : result.code === 'context'
+            ? '手动执行失败：对话太长'
+            : result.code === 'aborted'
+              ? '手动执行被停止'
+              : result.code === 'busy'
+                ? '居民正忙，未能执行'
+                : '手动执行出错'
+      insertRun(taskId, triggeredAt, 'failed', note)
+      audit(row.bot_id, 'task_run_now', { id: taskId, title: row.title, ok: false, reason: result.code ?? 'error' })
+    }
+    broadcastTasks(row.bot_id)
+  }
+
+  const win = BrowserWindow.getAllWindows()[0]
+  let settled = false
+  void runTurn(bot, {
+    depth: 0,
+    silent: false,
+    sender: win?.webContents,
+    task: {
+      taskId: row.id,
+      brief: taskBrief(row),
+      onSettled: (r) => {
+        if (settled) return
+        settled = true
+        recordManualSettle(r)
+      }
+    }
+  })
+    .catch((err) => {
+      console.error('[tasks] 手动触发任务回合异常:', err)
+      if (!settled) {
+        settled = true
+        recordManualSettle({ ok: false, code: 'error' })
+      }
+    })
+    .finally(() => {
+      firing.delete(taskId)
+    })
 }
 
 export function cancelTaskByOwner(taskId: string, botId: string): void {

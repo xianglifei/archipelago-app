@@ -17,6 +17,7 @@ import GroupView from '../components/GroupView'
 import PostView from '../components/PostView'
 import SkillCenter from '../components/SkillCenter'
 import KanbanView from '../components/KanbanView'
+import AutomationsView from '../components/AutomationsView'
 import InviteBotModal from '../components/InviteBotModal'
 import CreateGroupModal from '../components/CreateGroupModal'
 import TaskModal from '../components/TaskModal'
@@ -174,6 +175,14 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
           onOpenTask={(threadId) => {
             setRailView('messages')
             switchView({ kind: 'task', threadId })
+          }}
+        />
+      ) : railView === 'automations' ? (
+        <AutomationsView
+          bots={bots}
+          onOpenBot={(botId) => {
+            setRailView('messages')
+            switchView({ kind: 'dm', botId })
           }}
         />
       ) : (

@@ -45,7 +45,13 @@ import type {
 } from '@shared/types'
 import { api, onChatActivity, onChatDelta, onChatDone, onChatError, onChatReasoning, onChatStopped, onChatStep, onChatSync, onChatUserAdded } from '../api'
 import { chatErrorText } from '../chat-error'
-import { formatStamp } from '../utils/time'
+import {
+  formatChatDivider,
+  formatClockTime,
+  formatFullStamp,
+  formatStamp,
+  shouldShowTimeDivider
+} from '../utils/time'
 import { openFileSmart } from '../utils/open-file'
 import ResidentAvatar from './ResidentAvatar'
 import Composer, { UserAttachments, filesFromDataTransfer, useAttachmentIntake } from './Composer'
@@ -575,45 +581,100 @@ export default function ChatView({
             <p>{taskId ? t('chat.taskEmpty') : t('chat.greet', { name: bot.name })}</p>
           </div>
         )}
-        {display.map((item) => {
-          if (item.type === 'turn') {
+        {(() => {
+          let prevTimeIso: string | null = null
+          return display.map((item) => {
+            if (item.type === 'silentTurn' && item.group.timeline.length === 0 && !item.running) {
+              return null
+            }
+            const edgeIso = (ms: number): string | null => (ms > 0 ? new Date(ms).toISOString() : null)
+            const startIso =
+              item.type === 'turn'
+                ? (item.group.userMessage?.createdAt ??
+                  edgeIso(timelineEdgeMs(item.group, 'start')) ??
+                  item.group.anchor?.createdAt ??
+                  null)
+                : item.type === 'exchange'
+                  ? (item.rows[0]?.createdAt ?? null)
+                  : item.type === 'silentTurn'
+                    ? item.group.startAt
+                    : item.message.createdAt
+            const endIso =
+              item.type === 'turn'
+                ? (item.group.anchor?.createdAt ??
+                  edgeIso(timelineEdgeMs(item.group, 'end')) ??
+                  item.group.userMessage?.createdAt ??
+                  startIso)
+                : item.type === 'exchange'
+                  ? (item.rows[item.rows.length - 1]?.createdAt ?? startIso)
+                  : item.type === 'silentTurn'
+                    ? (edgeIso(timelineEdgeMs(item.group, 'end')) ?? startIso)
+                    : startIso
+            const showDivider = shouldShowTimeDivider(prevTimeIso, startIso)
+            if (endIso) prevTimeIso = endIso
+            const divider =
+              showDivider && startIso ? (
+                <div className="msg-date-divider">
+                  <span>{formatChatDivider(startIso)}</span>
+                </div>
+              ) : null
+
+            if (item.type === 'turn') {
+              return (
+                <Fragment key={item.group.key}>
+                  {divider}
+                  <TurnGroupView
+                    group={item.group}
+                    running={busy && item.group.userMessage?.id === lastUserId}
+                    thinking={busy && !streamText && !!streamReasoning}
+                    queued={busy && !streamText && !streamReasoning && streamActive}
+                    onOpenExchange={setOpenExchange}
+                    selFor={selFor}
+                  />
+                </Fragment>
+              )
+            }
+            if (item.type === 'exchange') {
+              return (
+                <Fragment key={item.exchangeId}>
+                  {divider}
+                  <ExchangeBubble rows={item.rows} onOpen={() => setOpenExchange(item.exchangeId)} />
+                </Fragment>
+              )
+            }
+            if (item.type === 'silentTurn') {
+              return (
+                <Fragment key={item.group.key}>
+                  {divider}
+                  <SilentTurnFold group={item.group} running={item.running} />
+                  {/* 回合改动文件卡(2026-11-18):静默回信写文件同款挂载;运行中不渲染半截清单 */}
+                  {!item.running && <TurnFiles timeline={item.group.timeline} />}
+                </Fragment>
+              )
+            }
+            const m = item.message
+            const node =
+              m.kind === 'tool' ? (
+                <ToolEventLine message={m} />
+              ) : m.kind === 'approval' ? (
+                <ApprovalChip message={m} />
+              ) : m.kind === 'relation' ? (
+                <RelationLine message={m} />
+              ) : m.kind === 'note' ? (
+                <NoteLine message={m} />
+              ) : m.kind === 'reasoning' ? (
+                <Reasoning text={m.reasoning ?? ''} elapsedMs={(m.meta as ReasoningMeta | undefined)?.durationMs} />
+              ) : (
+                <Bubble message={m} selection={selFor(m.id)} />
+              )
             return (
-              <TurnGroupView
-                key={item.group.key}
-                group={item.group}
-                running={busy && item.group.userMessage?.id === lastUserId}
-                thinking={busy && !streamText && !!streamReasoning}
-                queued={busy && !streamText && !streamReasoning && streamActive}
-                onOpenExchange={setOpenExchange}
-                selFor={selFor}
-              />
-            )
-          }
-          if (item.type === 'exchange') {
-            return <ExchangeBubble key={item.exchangeId} rows={item.rows} onOpen={() => setOpenExchange(item.exchangeId)} />
-          }
-          if (item.type === 'silentTurn') {
-            // 空组且非运行(回复已落地/来信从未被处理)不渲染——签是进行中的临时物,不留常驻
-            return item.group.timeline.length === 0 && !item.running ? null : (
-              <Fragment key={item.group.key}>
-                <SilentTurnFold group={item.group} running={item.running} />
-                {/* 回合改动文件卡(2026-11-18):静默回信写文件同款挂载;运行中不渲染半截清单 */}
-                {!item.running && <TurnFiles timeline={item.group.timeline} />}
+              <Fragment key={m.id}>
+                {divider}
+                {node}
               </Fragment>
             )
-          }
-          const m = item.message
-          if (m.kind === 'tool') return <ToolEventLine key={m.id} message={m} />
-          if (m.kind === 'approval') return <ApprovalChip key={m.id} message={m} />
-          if (m.kind === 'relation') return <RelationLine key={m.id} message={m} />
-          if (m.kind === 'note') return <NoteLine key={m.id} message={m} />
-          if (m.kind === 'reasoning') {
-            return (
-              <Reasoning key={m.id} text={m.reasoning ?? ''} elapsedMs={(m.meta as ReasoningMeta | undefined)?.durationMs} />
-            )
-          }
-          return <Bubble key={m.id} message={m} selection={selFor(m.id)} />
-        })}
+          })
+        })()}
         {busy && streamText && (
           <div className="msg assistant">
             <div className="msg-col">
@@ -962,6 +1023,11 @@ function Bubble({
               {message.content}
             </div>
           ) : null}
+          {message.createdAt && (
+            <time className="msg-time" dateTime={message.createdAt} title={formatFullStamp(message.createdAt)}>
+              {formatClockTime(message.createdAt)}
+            </time>
+          )}
         </div>
       </div>
     )
@@ -1001,6 +1067,11 @@ function Bubble({
         <div className="bubble bot-bubble" data-quote-source="assistant">
           <Markdown content={message.content} />
         </div>
+        {message.createdAt && (
+          <time className="msg-time" dateTime={message.createdAt} title={formatFullStamp(message.createdAt)}>
+            {formatClockTime(message.createdAt)}
+          </time>
+        )}
         {/* 快捷复制条已删(2026-11-18 拍板):复制入口收敛到「分享」多选复制与气泡选中文字;
             回合改动文件卡下不再有游离的复制行夹在中间。群聊(GroupView)暂保留 */}
       </div>

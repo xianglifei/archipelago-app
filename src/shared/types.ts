@@ -575,8 +575,8 @@ export interface BotCapability {
 export type ScheduleKind = 'remind' | 'act'
 /** 时间模板(内部五型收敛成存储四型):once=一次性(绝对时刻) / daily=每天 / weekly=每周 / hourly=每小时 */
 export type TaskSchedule = 'once' | 'daily' | 'weekly' | 'hourly'
-/** 任务状态:一次性 pending→done|missed|failed|canceled;周期 active→canceled */
-export type TaskStatus = 'pending' | 'active' | 'done' | 'missed' | 'failed' | 'canceled'
+/** 任务状态:一次性 pending→done|missed|failed|canceled;周期 active↔paused→canceled */
+export type TaskStatus = 'pending' | 'active' | 'paused' | 'done' | 'missed' | 'failed' | 'canceled'
 
 /** 周期参数(daily/weekly 用;hourly/once 不带) */
 export interface TaskScheduleDetail {
@@ -617,15 +617,33 @@ export interface BotTask {
   sourceChat: string
   status: TaskStatus
   failReason: string | null
-  /** 下次触发时刻(ms);终态为空 */
+  /** 下次触发时刻(ms);终态/暂停为空 */
   nextFireAt: number | null
   createdAt: string
+  updatedAt: string
   /** 展示用:人话时间,如「今晚 20:00」「每天 08:00(周一至周五)」 */
   scheduleText: string
-  /** 展示用:状态中文,如「待办」「进行中」「已错过」 */
+  /** 展示用:状态中文,如「待办」「进行中」「已暂停」「已错过」 */
   statusText: string
   /** 最近触发历史(新→旧,最多 10 条) */
   runs: BotTaskRun[]
+}
+
+/** 岛主在自动化页新建/编辑定时任务的表单入参(2026-12-02) */
+export interface OwnerTaskInput {
+  botId: string
+  kind: ScheduleKind
+  schedule: TaskSchedule
+  /** once: 本地 YYYY-MM-DDTHH:mm 或 ISO 字符串 */
+  fireAt?: string
+  /** daily/weekly: HH:MM */
+  time?: string
+  /** weekly: 0=周日 … 6=周六 */
+  weekday?: number
+  /** daily: 仅工作日(周一至周五) */
+  weekdaysOnly?: boolean
+  title: string
+  sourceQuote: string
 }
 
 /** 已安装的技能卡(档案「技能」页签,2026-10-29 技能系统第一期):居民学会的「手艺」,
@@ -1044,6 +1062,20 @@ export interface RendererApi {
   botTasks(id: string): Promise<BotTask[]>
   /** 岛主在任务页签取消一件任务 */
   tasksCancel(taskId: string, botId: string): Promise<void>
+  /** 自动化页(2026-12-02):全岛定时任务清单 */
+  tasksListAll(): Promise<BotTask[]>
+  /** 自动化页:岛主新建定时任务 */
+  taskCreate(input: OwnerTaskInput): Promise<BotTask>
+  /** 自动化页:岛主编辑定时任务(支持改标题/指令/类型/周期/归属居民) */
+  taskUpdate(taskId: string, input: OwnerTaskInput): Promise<BotTask>
+  /** 自动化页:暂停或恢复定时任务 */
+  taskSetPaused(taskId: string, paused: boolean): Promise<BotTask>
+  /** 自动化页:彻底删除定时任务及其触发历史 */
+  taskDelete(taskId: string): Promise<void>
+  /** 自动化页:清空所有已结束的历史定时任务 */
+  taskClearArchive(): Promise<number>
+  /** 自动化页:立即试跑一次定时任务(不改变原周期计划) */
+  taskRunNow(taskId: string): Promise<void>
   /** 已安装的技能卡(档案「技能」页签,最近学会在前) */
   botSkills(id: string): Promise<BotSkillEntry[]>
   /** 岛主在档案页签卸下某居民的技能(只删安装关系,技能卡留在岛上) */
