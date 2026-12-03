@@ -293,58 +293,85 @@ function fmtStamp(iso: string): string {
   return iso.slice(0, 16).replace('T', ' ')
 }
 
+export interface ChatSearchOptions {
+  since?: string
+  until?: string
+}
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+const ISO_PREFIX_RE = /^\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+
+/** 规范化时间边界:YYYY-MM-DD 展开为兼容带/不带毫秒 ISO 串的闭区间端点;无效格式返回 null */
+export function normalizeTimeBound(raw: string | undefined, kind: 'since' | 'until'): string | null | undefined {
+  if (raw === undefined) return undefined
+  const s = raw.trim()
+  if (!s) return undefined
+  if (DATE_ONLY_RE.test(s)) {
+    // ASCII 中 '.'(46) < 'Z'(90):since 用无后缀前缀、until 用 'T23:59:59Z' 可同时覆盖带/不带毫秒的 ISO 串
+    return kind === 'since' ? `${s}T00:00:00` : `${s}T23:59:59Z`
+  }
+  if (!ISO_PREFIX_RE.test(s)) return null
+  return s.replace(' ', 'T')
+}
+
 /**
- * 检索居民过往对话原文(单聊 + 任务会话 + 参与过的群聊):
- * - 主通道:预分词 FTS5 多词 AND 查询;
- * - 兜底通道:当查询含 ≤2 字中文词或 FTS 结果不足时,按多词 AND 走 LIKE 补召回;
- * - 每条命中附带前后各 1 条邻近消息作为上下文,单条截断 450 字。
+ * 检索居民过往对话原文与分段事件日志(单聊 + 任务会话 + 参与过的群聊):
+ * - 支持纯关键词、纯时间段(since/until)或关键词+时间段组合;
+ * - 主通道:预分词 FTS5 多词 AND 查询;≤2 字中文词或 FTS 不足时走 LIKE 补召回;
+ * - 优先返回命中的 session_episodes 概览(按时间线升序),再给带前后邻近上下文的原文(单条截断 450 字)。
  */
 export function searchOwnChat(
   database: Database.Database,
   callerId: string,
   rawQuery: string,
   limit: number,
-  botNameOf: (botId: string) => string
+  botNameOf: (botId: string) => string,
+  opts: ChatSearchOptions = {}
 ): string {
-  const query = rawQuery.trim()
-  if (!query) return '缺少参数:query(搜索关键词)。'
-  const tokens = tokenizeQuery(query)
-  if (tokens.length === 0) return '关键词无效。'
-
-  const ftsQuery = buildFtsAndQuery(tokens)
-  const needLike = hasShortCjkToken(tokens)
-
-  // ---- 0. 分段事件日志(session_episodes)检索 ----
-  const epById = new Map<number, EpisodeHitRow>()
-  try {
-    const ftsEpRows = database
-      .prepare(
-        `SELECT e.id, e.scope_kind, e.scope_id, e.start_at, e.end_at, e.summary, e.entities,
-                t.title AS task_title, g.name AS group_name, bm25(session_episodes_fts) AS rank
-         FROM session_episodes_fts
-         JOIN session_episodes e ON e.id = session_episodes_fts.rowid
-         LEFT JOIN sessions s ON e.scope_kind IN ('dm', 'task') AND s.id = e.scope_id
-         LEFT JOIN task_threads t ON e.scope_kind = 'task' AND t.id = s.ref
-         LEFT JOIN groups g ON e.scope_kind = 'group' AND g.id = e.scope_id
-         WHERE session_episodes_fts MATCH ?
-           AND (
-             (e.scope_kind IN ('dm', 'task') AND e.bot_id = ?)
-             OR (e.scope_kind = 'group' AND g.deleted_at IS NULL
-                 AND e.scope_id IN (SELECT group_id FROM group_members WHERE bot_id = ?))
-           )
-         ORDER BY rank LIMIT ?`
-      )
-      .all(ftsQuery, callerId, callerId, limit) as EpisodeHitRow[]
-    for (const r of ftsEpRows) epById.set(r.id, r)
-  } catch {
-    // 兼容未建 episode 表的旧测试内存库
+  const sinceIso = normalizeTimeBound(opts.since, 'since')
+  const untilIso = normalizeTimeBound(opts.until, 'until')
+  if (sinceIso === null || untilIso === null) {
+    return '时间参数格式无效,请使用 YYYY-MM-DD(如 2026-11-01)。'
+  }
+  if (sinceIso && untilIso && sinceIso > untilIso) {
+    return '时间范围无效:since 不能晚于 until。'
   }
 
-  if (needLike || epById.size < limit) {
+  const query = rawQuery.trim()
+  const hasTimeRange = Boolean(sinceIso || untilIso)
+  if (!query && !hasTimeRange) return '缺少参数:query(搜索关键词)。'
+  const tokens = query ? tokenizeQuery(query) : []
+  if (query && tokens.length === 0) return '关键词无效。'
+
+  // 时间条件构造器(闭区间):episode 用区间重叠,消息用单点时间
+  const epTimeClauses: string[] = []
+  const epTimeParams: string[] = []
+  const msgTimeClauses: string[] = []
+  const msgTimeParams: string[] = []
+  if (sinceIso) {
+    epTimeClauses.push('e.end_at >= ?')
+    epTimeParams.push(sinceIso)
+    msgTimeClauses.push('created_at >= ?')
+    msgTimeParams.push(sinceIso)
+  }
+  if (untilIso) {
+    epTimeClauses.push('e.start_at <= ?')
+    epTimeParams.push(untilIso)
+    msgTimeClauses.push('created_at <= ?')
+    msgTimeParams.push(untilIso)
+  }
+  const epTimeSql = epTimeClauses.length > 0 ? ` AND ${epTimeClauses.join(' AND ')}` : ''
+  const dmTimeSql = msgTimeClauses.length > 0 ? ` AND ${msgTimeClauses.map((c) => `m.${c}`).join(' AND ')}` : ''
+  const grpTimeSql = msgTimeClauses.length > 0 ? ` AND ${msgTimeClauses.map((c) => `gm.${c}`).join(' AND ')}` : ''
+
+  const epById = new Map<number, EpisodeHitRow>()
+  const dmById = new Map<number, DmHitRow>()
+  const groupById = new Map<number, GroupHitRow>()
+
+  if (tokens.length === 0) {
+    // ---- 纯时间段浏览模式:先拉 episode 概览,再拉时间段内原文(均按时间升序) ----
     try {
-      const likeConds = tokens.map(() => "(e.summary || ' ' || e.entities) LIKE ? ESCAPE '\\'").join(' AND ')
-      const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
-      const likeEpRows = database
+      const epRows = database
         .prepare(
           `SELECT e.id, e.scope_kind, e.scope_id, e.start_at, e.end_at, e.summary, e.entities,
                   t.title AS task_title, g.name AS group_name, 0 AS rank
@@ -356,97 +383,178 @@ export function searchOwnChat(
                (e.scope_kind IN ('dm', 'task') AND e.bot_id = ?)
                OR (e.scope_kind = 'group' AND g.deleted_at IS NULL
                    AND e.scope_id IN (SELECT group_id FROM group_members WHERE bot_id = ?))
-             )
-             AND ${likeConds}
-           ORDER BY e.start_at DESC LIMIT ?`
+             )${epTimeSql}
+           ORDER BY e.start_at ASC LIMIT ?`
         )
-        .all(callerId, callerId, ...likeParams, limit) as EpisodeHitRow[]
-      for (const r of likeEpRows) {
-        if (!epById.has(r.id)) epById.set(r.id, r)
-      }
+        .all(callerId, callerId, ...epTimeParams, limit) as EpisodeHitRow[]
+      for (const r of epRows) epById.set(r.id, r)
     } catch {
       // 兼容未建 episode 表的旧测试内存库
     }
-  }
 
-  // ---- 1. 单聊 & 任务会话检索 ----
-  const dmById = new Map<number, DmHitRow>()
-  try {
-    const ftsRows = database
-      .prepare(
-        `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, bm25(messages_fts) AS rank
-         FROM messages_fts
-         JOIN messages m ON m.id = messages_fts.rowid
-         JOIN sessions s ON s.id = m.session_id
-         LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
-         WHERE messages_fts MATCH ? AND m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
-           AND m.kind IN ('chat', 'relation')
-         ORDER BY rank LIMIT ?`
-      )
-      .all(ftsQuery, callerId, limit) as DmHitRow[]
-    for (const r of ftsRows) dmById.set(r.id, r)
-  } catch {
-    // FTS 查询异常时退回 LIKE 通道
-  }
-
-  if (needLike || dmById.size < limit) {
-    const likeConds = tokens.map(() => "m.content LIKE ? ESCAPE '\\'").join(' AND ')
-    const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
-    const likeRows = database
+    const dmRows = database
       .prepare(
         `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
          FROM messages m
          JOIN sessions s ON s.id = m.session_id
          LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
          WHERE m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
-           AND m.kind IN ('chat', 'relation')
-           AND ${likeConds}
-         ORDER BY m.id DESC LIMIT ?`
+           AND m.kind IN ('chat', 'relation')${dmTimeSql}
+         ORDER BY m.created_at ASC, m.id ASC LIMIT ?`
       )
-      .all(callerId, ...likeParams, limit) as DmHitRow[]
-    for (const r of likeRows) {
-      if (!dmById.has(r.id)) dmById.set(r.id, r)
-    }
-  }
+      .all(callerId, ...msgTimeParams, limit) as DmHitRow[]
+    for (const r of dmRows) dmById.set(r.id, r)
 
-  // ---- 2. 参与过的群聊检索 ----
-  const groupById = new Map<number, GroupHitRow>()
-  try {
-    const ftsGroupRows = database
-      .prepare(
-        `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, bm25(group_messages_fts) AS rank
-         FROM group_messages_fts
-         JOIN group_messages gm ON gm.id = group_messages_fts.rowid
-         JOIN groups g ON g.id = gm.group_id
-         JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
-         WHERE group_messages_fts MATCH ? AND g.deleted_at IS NULL
-         ORDER BY rank LIMIT ?`
-      )
-      .all(callerId, ftsQuery, limit) as GroupHitRow[]
-    for (const r of ftsGroupRows) groupById.set(r.id, r)
-  } catch {
-    // 群聊表或 FTS 缺失时跳过
-  }
-
-  if (needLike || groupById.size < limit) {
     try {
-      const likeConds = tokens.map(() => "gm.content LIKE ? ESCAPE '\\'").join(' AND ')
-      const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
-      const likeGroupRows = database
+      const grpRows = database
         .prepare(
           `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, 0 AS rank
            FROM group_messages gm
            JOIN groups g ON g.id = gm.group_id
            JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
-           WHERE g.deleted_at IS NULL AND ${likeConds}
-           ORDER BY gm.id DESC LIMIT ?`
+           WHERE g.deleted_at IS NULL${grpTimeSql}
+           ORDER BY gm.created_at ASC, gm.id ASC LIMIT ?`
         )
-        .all(callerId, ...likeParams, limit) as GroupHitRow[]
-      for (const r of likeGroupRows) {
-        if (!groupById.has(r.id)) groupById.set(r.id, r)
-      }
+        .all(callerId, ...msgTimeParams, limit) as GroupHitRow[]
+      for (const r of grpRows) groupById.set(r.id, r)
     } catch {
       // 群聊表不存在时忽略
+    }
+  } else {
+    const ftsQuery = buildFtsAndQuery(tokens)
+    const needLike = hasShortCjkToken(tokens)
+
+    // ---- 0. 分段事件日志(session_episodes)检索 ----
+    try {
+      const ftsEpRows = database
+        .prepare(
+          `SELECT e.id, e.scope_kind, e.scope_id, e.start_at, e.end_at, e.summary, e.entities,
+                  t.title AS task_title, g.name AS group_name, bm25(session_episodes_fts) AS rank
+           FROM session_episodes_fts
+           JOIN session_episodes e ON e.id = session_episodes_fts.rowid
+           LEFT JOIN sessions s ON e.scope_kind IN ('dm', 'task') AND s.id = e.scope_id
+           LEFT JOIN task_threads t ON e.scope_kind = 'task' AND t.id = s.ref
+           LEFT JOIN groups g ON e.scope_kind = 'group' AND g.id = e.scope_id
+           WHERE session_episodes_fts MATCH ?
+             AND (
+               (e.scope_kind IN ('dm', 'task') AND e.bot_id = ?)
+               OR (e.scope_kind = 'group' AND g.deleted_at IS NULL
+                   AND e.scope_id IN (SELECT group_id FROM group_members WHERE bot_id = ?))
+             )${epTimeSql}
+           ORDER BY rank LIMIT ?`
+        )
+        .all(ftsQuery, callerId, callerId, ...epTimeParams, limit) as EpisodeHitRow[]
+      for (const r of ftsEpRows) epById.set(r.id, r)
+    } catch {
+      // 兼容未建 episode 表的旧测试内存库
+    }
+
+    if (needLike || epById.size < limit) {
+      try {
+        const likeConds = tokens.map(() => "(e.summary || ' ' || e.entities) LIKE ? ESCAPE '\\'").join(' AND ')
+        const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
+        const likeEpRows = database
+          .prepare(
+            `SELECT e.id, e.scope_kind, e.scope_id, e.start_at, e.end_at, e.summary, e.entities,
+                    t.title AS task_title, g.name AS group_name, 0 AS rank
+             FROM session_episodes e
+             LEFT JOIN sessions s ON e.scope_kind IN ('dm', 'task') AND s.id = e.scope_id
+             LEFT JOIN task_threads t ON e.scope_kind = 'task' AND t.id = s.ref
+             LEFT JOIN groups g ON e.scope_kind = 'group' AND g.id = e.scope_id
+             WHERE (
+                 (e.scope_kind IN ('dm', 'task') AND e.bot_id = ?)
+                 OR (e.scope_kind = 'group' AND g.deleted_at IS NULL
+                     AND e.scope_id IN (SELECT group_id FROM group_members WHERE bot_id = ?))
+               )${epTimeSql}
+               AND ${likeConds}
+             ORDER BY e.start_at DESC LIMIT ?`
+          )
+          .all(callerId, callerId, ...epTimeParams, ...likeParams, limit) as EpisodeHitRow[]
+        for (const r of likeEpRows) {
+          if (!epById.has(r.id)) epById.set(r.id, r)
+        }
+      } catch {
+        // 兼容未建 episode 表的旧测试内存库
+      }
+    }
+
+    // ---- 1. 单聊 & 任务会话检索 ----
+    try {
+      const ftsRows = database
+        .prepare(
+          `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, bm25(messages_fts) AS rank
+           FROM messages_fts
+           JOIN messages m ON m.id = messages_fts.rowid
+           JOIN sessions s ON s.id = m.session_id
+           LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
+           WHERE messages_fts MATCH ? AND m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
+             AND m.kind IN ('chat', 'relation')${dmTimeSql}
+           ORDER BY rank LIMIT ?`
+        )
+        .all(ftsQuery, callerId, ...msgTimeParams, limit) as DmHitRow[]
+      for (const r of ftsRows) dmById.set(r.id, r)
+    } catch {
+      // FTS 查询异常时退回 LIKE 通道
+    }
+
+    if (needLike || dmById.size < limit) {
+      const likeConds = tokens.map(() => "m.content LIKE ? ESCAPE '\\'").join(' AND ')
+      const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
+      const likeRows = database
+        .prepare(
+          `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
+           FROM messages m
+           JOIN sessions s ON s.id = m.session_id
+           LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
+           WHERE m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
+             AND m.kind IN ('chat', 'relation')${dmTimeSql}
+             AND ${likeConds}
+           ORDER BY m.id DESC LIMIT ?`
+        )
+        .all(callerId, ...msgTimeParams, ...likeParams, limit) as DmHitRow[]
+      for (const r of likeRows) {
+        if (!dmById.has(r.id)) dmById.set(r.id, r)
+      }
+    }
+
+    // ---- 2. 参与过的群聊检索 ----
+    try {
+      const ftsGroupRows = database
+        .prepare(
+          `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, bm25(group_messages_fts) AS rank
+           FROM group_messages_fts
+           JOIN group_messages gm ON gm.id = group_messages_fts.rowid
+           JOIN groups g ON g.id = gm.group_id
+           JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
+           WHERE group_messages_fts MATCH ? AND g.deleted_at IS NULL${grpTimeSql}
+           ORDER BY rank LIMIT ?`
+        )
+        .all(callerId, ftsQuery, ...msgTimeParams, limit) as GroupHitRow[]
+      for (const r of ftsGroupRows) groupById.set(r.id, r)
+    } catch {
+      // 群聊表或 FTS 缺失时跳过
+    }
+
+    if (needLike || groupById.size < limit) {
+      try {
+        const likeConds = tokens.map(() => "gm.content LIKE ? ESCAPE '\\'").join(' AND ')
+        const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
+        const likeGroupRows = database
+          .prepare(
+            `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, 0 AS rank
+             FROM group_messages gm
+             JOIN groups g ON g.id = gm.group_id
+             JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
+             WHERE g.deleted_at IS NULL${grpTimeSql} AND ${likeConds}
+             ORDER BY gm.id DESC LIMIT ?`
+          )
+          .all(callerId, ...msgTimeParams, ...likeParams, limit) as GroupHitRow[]
+        for (const r of likeGroupRows) {
+          if (!groupById.has(r.id)) groupById.set(r.id, r)
+        }
+      } catch {
+        // 群聊表不存在时忽略
+      }
     }
   }
 
@@ -463,13 +571,17 @@ export function searchOwnChat(
     ...[...dmById.values()].map((row) => ({ kind: 'dm' as const, createdAt: row.created_at, rank: row.rank, row })),
     ...[...groupById.values()].map((row) => ({ kind: 'group' as const, createdAt: row.created_at, rank: row.rank, row }))
   ]
-  if (episodes.length === 0 && unified.length === 0) return '没找到相关记录,可以换一组关键词再试。'
+  if (episodes.length === 0 && unified.length === 0) return '没找到相关记录,可以换一组关键词或调整时间范围再试。'
 
-  // FTS 命中(rank < 0)按相关度优先,同档按时间倒序
-  unified.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank
-    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0
-  })
+  // 纯时间段浏览按时间正序还原事件脉络;关键词检索按 FTS 相关度优先、同档按时间倒序
+  if (tokens.length === 0) {
+    unified.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+  } else {
+    unified.sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank
+      return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0
+    })
+  }
   const picked = unified.slice(0, limit)
 
   // ---- 4. 为每条命中附带前后邻近上下文(事件摘要排前,按时间线升序) ----
@@ -501,31 +613,42 @@ export function searchOwnChat(
     return (botId && botNameOf(botId)) || '居民'
   }
 
+  // 关键词检索附带前后邻近上下文;纯时间段浏览本就是连续时间线,不再重复展开邻近行
+  const includeNeighbors = tokens.length > 0
+
   for (const hit of picked) {
     const lines: string[] = []
     if (hit.kind === 'dm') {
       const r = hit.row
       const source = r.session_kind === 'task' ? `任务「${r.task_title || '新任务'}」` : '单聊'
-      const prevs = (prevDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]).reverse()
-      const nexts = nextDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]
-      for (const p of prevs) {
-        lines.push(`  [上文 #${p.id} · ${fmtStamp(p.created_at)} · ${p.role === 'user' ? '岛主' : '你'}] ${clipText(p.content)}`)
+      if (includeNeighbors) {
+        const prevs = (prevDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]).reverse()
+        for (const p of prevs) {
+          lines.push(`  [上文 #${p.id} · ${fmtStamp(p.created_at)} · ${p.role === 'user' ? '岛主' : '你'}] ${clipText(p.content)}`)
+        }
       }
       lines.push(`[#${r.id} · ${fmtStamp(r.created_at)} · ${r.role === 'user' ? '岛主' : '你'} · ${source}] ${clipText(r.content)}`)
-      for (const n of nexts) {
-        lines.push(`  [下文 #${n.id} · ${fmtStamp(n.created_at)} · ${n.role === 'user' ? '岛主' : '你'}] ${clipText(n.content)}`)
+      if (includeNeighbors) {
+        const nexts = nextDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]
+        for (const n of nexts) {
+          lines.push(`  [下文 #${n.id} · ${fmtStamp(n.created_at)} · ${n.role === 'user' ? '岛主' : '你'}] ${clipText(n.content)}`)
+        }
       }
     } else {
       const r = hit.row
       const source = `群聊「${r.group_name}」`
-      const prevs = (prevGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]).reverse()
-      const nexts = nextGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]
-      for (const p of prevs) {
-        lines.push(`  [上文 #g${p.id} · ${fmtStamp(p.created_at)} · ${groupSpeaker(p.sender_type, p.bot_id)}] ${clipText(p.content)}`)
+      if (includeNeighbors) {
+        const prevs = (prevGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]).reverse()
+        for (const p of prevs) {
+          lines.push(`  [上文 #g${p.id} · ${fmtStamp(p.created_at)} · ${groupSpeaker(p.sender_type, p.bot_id)}] ${clipText(p.content)}`)
+        }
       }
       lines.push(`[#g${r.id} · ${fmtStamp(r.created_at)} · ${groupSpeaker(r.sender_type, r.bot_id)} · ${source}] ${clipText(r.content)}`)
-      for (const n of nexts) {
-        lines.push(`  [下文 #g${n.id} · ${fmtStamp(n.created_at)} · ${groupSpeaker(n.sender_type, n.bot_id)}] ${clipText(n.content)}`)
+      if (includeNeighbors) {
+        const nexts = nextGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]
+        for (const n of nexts) {
+          lines.push(`  [下文 #g${n.id} · ${fmtStamp(n.created_at)} · ${groupSpeaker(n.sender_type, n.bot_id)}] ${clipText(n.content)}`)
+        }
       }
     }
     blocks.push(lines.join('\n'))

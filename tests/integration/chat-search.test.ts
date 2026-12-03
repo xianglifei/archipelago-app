@@ -7,7 +7,9 @@ import {
   CHAT_SEARCH_CLIP,
   indexGroupMessageFts,
   indexMessageFts,
+  insertSessionEpisode,
   migrateChatFts,
+  migrateEpisodesFts,
   searchOwnChat,
   segmentForFts
 } from '../../src/main/chat-search-core'
@@ -57,6 +59,7 @@ describe('P0-1 对话检索(chat-search-core)', () => {
   beforeEach(() => {
     db = createBaseDb()
     migrateChatFts(db)
+    migrateEpisodesFts(db)
   })
 
   function addSession(id: string, botId: string, kind = 'dm', ref: string | null = null): void {
@@ -199,9 +202,77 @@ describe('P0-1 对话检索(chat-search-core)', () => {
     addSession('s-empty', 'bot-momo')
     addMsg('s-empty', 'user', '今天天气真不错', '2026-11-10T09:00:00Z')
 
-    expect(searchOwnChat(db, 'bot-momo', '火星殖民计划', 5, botNameOf)).toBe('没找到相关记录,可以换一组关键词再试。')
+    expect(searchOwnChat(db, 'bot-momo', '火星殖民计划', 5, botNameOf)).toBe(
+      '没找到相关记录,可以换一组关键词或调整时间范围再试。'
+    )
     expect(searchOwnChat(db, 'bot-momo', '   ', 5, botNameOf)).toBe('缺少参数:query(搜索关键词)。')
     expect(searchOwnChat(db, 'bot-momo', '！？。', 5, botNameOf)).toBe('关键词无效。')
     expect(segmentForFts('杭州出差')).toContain('杭州')
+  })
+
+  it('P1-6 时间过滤:区间边界、episode 概览优先于原文、与关键词组合查询、无结果与非法参数', () => {
+    addSession('s-time', 'bot-momo')
+    // 区间外(10-31)
+    addMsg('s-time', 'user', '十月底的杭州出差准备', '2026-10-31T23:59:59Z')
+    // 区间内边界(11-01 首刻 ~ 11-15 末刻)
+    addMsg('s-time', 'user', '十一月初在杭州开立项会', '2026-11-01T00:00:00Z')
+    addMsg('s-time', 'user', '十一月中旬杭州客户验收通过', '2026-11-15T23:59:59Z')
+    // 区间外(11-16)
+    addMsg('s-time', 'user', '十一月十六日返回上海复盘', '2026-11-16T00:00:00Z')
+
+    insertSessionEpisode(db, {
+      scopeKind: 'dm',
+      scopeId: 's-time',
+      botId: 'bot-momo',
+      startAt: '2026-11-01T00:00:00Z',
+      endAt: '2026-11-10T18:00:00Z',
+      summary: '杭州立项与初版评审阶段',
+      entities: '杭州,立项会',
+      createdAt: '2026-11-11T00:00:00Z'
+    })
+    insertSessionEpisode(db, {
+      scopeKind: 'dm',
+      scopeId: 's-time',
+      botId: 'bot-momo',
+      startAt: '2026-11-20T09:00:00Z',
+      endAt: '2026-11-25T18:00:00Z',
+      summary: '月底上海复盘阶段',
+      entities: '上海,复盘',
+      createdAt: '2026-11-26T00:00:00Z'
+    })
+
+    // 1. 纯时间段浏览(不传 query):优先返回 episode 概览,再返回区间内原文,且严守闭区间边界
+    const rangeOnly = searchOwnChat(db, 'bot-momo', '', 5, botNameOf, {
+      since: '2026-11-01',
+      until: '2026-11-15'
+    })
+    expect(rangeOnly).toContain('[事件摘要 #e1')
+    expect(rangeOnly).toContain('杭州立项与初版评审阶段')
+    expect(rangeOnly).not.toContain('月底上海复盘阶段')
+    expect(rangeOnly).toContain('十一月初在杭州开立项会')
+    expect(rangeOnly).toContain('十一月中旬杭州客户验收通过')
+    expect(rangeOnly).not.toContain('十月底的杭州出差准备')
+    // episode 排在原文之前
+    expect(rangeOnly.indexOf('[事件摘要 #e1')).toBeLessThan(rangeOnly.indexOf('十一月初在杭州开立项会'))
+
+    // 2. 关键词 + 时间范围组合查询(只命中区间内条目,不把 10-31 当作命中行)
+    const combo = searchOwnChat(db, 'bot-momo', '杭州', 5, botNameOf, {
+      since: '2026-11-01',
+      until: '2026-11-15'
+    })
+    expect(combo).toContain('[事件摘要 #e1')
+    expect(combo).toContain('[#2 · 2026-11-01 00:00')
+    expect(combo).not.toContain('[#1 · 2026-10-31 23:59')
+
+    // 3. 无结果的时间段
+    expect(
+      searchOwnChat(db, 'bot-momo', '', 5, botNameOf, { since: '2026-12-01', until: '2026-12-10' })
+    ).toBe('没找到相关记录,可以换一组关键词或调整时间范围再试。')
+
+    // 4. 非法格式与反序区间
+    expect(searchOwnChat(db, 'bot-momo', '', 5, botNameOf, { since: '昨天' })).toContain('时间参数格式无效')
+    expect(
+      searchOwnChat(db, 'bot-momo', '', 5, botNameOf, { since: '2026-11-20', until: '2026-11-01' })
+    ).toContain('since 不能晚于 until')
   })
 })

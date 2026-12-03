@@ -247,7 +247,7 @@ describe('P1-5 分段事件日志(session_episodes)', () => {
     expect(memberHit).toContain('群聊「架构群」')
 
     const outsiderHit = searchOwnChat(db, 'bot-outsider', '插件市场', 5, () => 'Momo')
-    expect(outsiderHit).toBe('没找到相关记录,可以换一组关键词再试。')
+    expect(outsiderHit).toBe('没找到相关记录,可以换一组关键词或调整时间范围再试。')
   })
 
   it('老库迁移幂等:已有覆盖式 summary 的旧库不会伪造历史 episode', () => {

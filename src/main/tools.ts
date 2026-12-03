@@ -494,14 +494,16 @@ const READ_OWN_CHAT: BotToolSpec = {
   function: {
     name: 'read_own_chat',
     description:
-      '全文检索你自己过往的聊天原文(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(AND 组合)与中文短词检索;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。需要回忆具体细节时调用;细节必须以检索结果为准,不许凭印象编造。',
+      '全文检索你自己过往的聊天原文与压缩阶段事件摘要(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(AND 组合)、中文短词检索以及按时间范围(since/until)拉取阶段事件概览与原文;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。需要回忆具体细节或回顾某段时间发生的事时调用;细节必须以检索结果为准,不许凭印象编造。',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '搜索关键词' },
+        query: { type: 'string', description: '搜索关键词(可选;若提供了 since/until 可留空以按时间段浏览)' },
+        since: { type: 'string', description: '可选:起始日期(含),格式 YYYY-MM-DD(如 2026-11-01)' },
+        until: { type: 'string', description: '可选:截止日期(含),格式 YYYY-MM-DD(如 2026-11-15)' },
         limit: { type: 'number', description: '返回条数,默认 5,最多 10' }
       },
-      required: ['query']
+      required: []
     }
   }
 }
@@ -1767,7 +1769,16 @@ export async function executeTool(
   if (name === 'read_own_chat') {
     const limit = Math.min(Math.max(Number(args.limit ?? 5) || 5, 1), 10)
     const botNames = new Map(listBots().map((b) => [b.id, b.name]))
-    return searchOwnChat(getDb(), caller.id, String(args.query ?? ''), limit, (id) => botNames.get(id) ?? '居民')
+    const since = typeof args.since === 'string' ? args.since : undefined
+    const until = typeof args.until === 'string' ? args.until : undefined
+    return searchOwnChat(
+      getDb(),
+      caller.id,
+      String(args.query ?? ''),
+      limit,
+      (id) => botNames.get(id) ?? '居民',
+      { since, until }
+    )
   }
 
   // 开新任务会话(2026-11-06「新建任务」P1-P5 拍板):纯开壳——purpose 只上审批卡,
