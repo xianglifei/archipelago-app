@@ -12,6 +12,8 @@ export const CHAT_SEARCH_CLIP = 450
 export const CHAT_SEARCH_NEIGHBORS = 1
 /** 存量迁移标记:升级为预分词 FTS5 + 群聊 FTS5 索引 */
 export const CHAT_FTS_V2_KEY = 'fts.v2.segmented'
+/** 存量迁移标记:分段事件日志表 session_episodes + FTS5 索引 */
+export const EPISODES_SCHEMA_KEY = 'episodes.v1.ready'
 
 const CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 
@@ -121,6 +123,83 @@ export function migrateChatFts(database: Database.Database): void {
   backfill()
 }
 
+/**
+ * 分段事件日志(Episodic Memory,P1-5)建表与 FTS5 迁移:
+ * - 新建 session_episodes 与 session_episodes_fts(segmented, raw UNINDEXED) + AFTER DELETE 触发器;
+ * - 回填策略说明:老版本压缩只保留覆盖式 sessions.summary / groups.summary,无法追溯历史上每一段被压缩的
+ *   原始起止边界与独立摘要,因此不伪造历史 episode,本迁移幂等建表后仅对新发生的压缩生效。
+ */
+export function migrateEpisodesFts(database: Database.Database): void {
+  const ready = database.prepare('SELECT value FROM meta WHERE key = ?').get(EPISODES_SCHEMA_KEY) as
+    | { value: string }
+    | undefined
+  if (ready) return
+
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS session_episodes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scope_kind TEXT NOT NULL,
+      scope_id TEXT NOT NULL,
+      bot_id TEXT,
+      start_at TEXT NOT NULL,
+      end_at TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      entities TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_session_episodes_scope ON session_episodes(scope_kind, scope_id, start_at);
+    CREATE INDEX IF NOT EXISTS idx_session_episodes_time ON session_episodes(start_at, end_at);
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS session_episodes_fts USING fts5(segmented, raw UNINDEXED);
+    CREATE TRIGGER IF NOT EXISTS session_episodes_fts_ad AFTER DELETE ON session_episodes BEGIN
+      DELETE FROM session_episodes_fts WHERE rowid = old.id;
+    END;
+  `)
+  database
+    .prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')
+    .run(EPISODES_SCHEMA_KEY, JSON.stringify('1'))
+}
+
+export interface NewEpisodeInput {
+  scopeKind: 'dm' | 'task' | 'group'
+  scopeId: string
+  botId: string | null
+  startAt: string
+  endAt: string
+  summary: string
+  entities: string
+  createdAt: string
+}
+
+/** 追加一条分段事件摘要并同步写入 FTS5 索引 */
+export function insertSessionEpisode(database: Database.Database, input: NewEpisodeInput): number {
+  const info = database
+    .prepare(
+      `INSERT INTO session_episodes (scope_kind, scope_id, bot_id, start_at, end_at, summary, entities, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      input.scopeKind,
+      input.scopeId,
+      input.botId,
+      input.startAt,
+      input.endAt,
+      input.summary,
+      input.entities,
+      input.createdAt
+    )
+  const id = Number(info.lastInsertRowid)
+  const raw = input.entities ? `${input.summary}\n${input.entities}` : input.summary
+  try {
+    database
+      .prepare('INSERT OR REPLACE INTO session_episodes_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
+      .run(id, segmentForFts(raw), raw)
+  } catch {
+    // FTS 表不存在时静默跳过
+  }
+  return id
+}
+
 /** 单聊/任务消息写入后同步更新 FTS5 索引 */
 export function indexMessageFts(database: Database.Database, id: number, content: string): void {
   if (!content) return
@@ -182,6 +261,30 @@ interface GroupNeighborRow {
   created_at: string
 }
 
+interface EpisodeHitRow {
+  id: number
+  scope_kind: string
+  scope_id: string
+  start_at: string
+  end_at: string
+  summary: string
+  entities: string
+  task_title: string | null
+  group_name: string | null
+  rank: number
+}
+
+function episodeSourceLabel(r: EpisodeHitRow): string {
+  if (r.scope_kind === 'group') return `群聊「${r.group_name || '群聊'}」`
+  if (r.scope_kind === 'task') return `任务「${r.task_title || '新任务'}」`
+  return '单聊'
+}
+
+function formatEpisodeHit(r: EpisodeHitRow): string {
+  const ent = r.entities.trim() ? ` · 关键实体:${r.entities.trim()}` : ''
+  return `[事件摘要 #e${r.id} · ${fmtStamp(r.start_at)} ~ ${fmtStamp(r.end_at)} · ${episodeSourceLabel(r)}${ent}]\n  ${clipText(r.summary)}`
+}
+
 function clipText(text: string): string {
   return text.length > CHAT_SEARCH_CLIP ? `${text.slice(0, CHAT_SEARCH_CLIP)}…` : text
 }
@@ -210,6 +313,61 @@ export function searchOwnChat(
 
   const ftsQuery = buildFtsAndQuery(tokens)
   const needLike = hasShortCjkToken(tokens)
+
+  // ---- 0. 分段事件日志(session_episodes)检索 ----
+  const epById = new Map<number, EpisodeHitRow>()
+  try {
+    const ftsEpRows = database
+      .prepare(
+        `SELECT e.id, e.scope_kind, e.scope_id, e.start_at, e.end_at, e.summary, e.entities,
+                t.title AS task_title, g.name AS group_name, bm25(session_episodes_fts) AS rank
+         FROM session_episodes_fts
+         JOIN session_episodes e ON e.id = session_episodes_fts.rowid
+         LEFT JOIN sessions s ON e.scope_kind IN ('dm', 'task') AND s.id = e.scope_id
+         LEFT JOIN task_threads t ON e.scope_kind = 'task' AND t.id = s.ref
+         LEFT JOIN groups g ON e.scope_kind = 'group' AND g.id = e.scope_id
+         WHERE session_episodes_fts MATCH ?
+           AND (
+             (e.scope_kind IN ('dm', 'task') AND e.bot_id = ?)
+             OR (e.scope_kind = 'group' AND g.deleted_at IS NULL
+                 AND e.scope_id IN (SELECT group_id FROM group_members WHERE bot_id = ?))
+           )
+         ORDER BY rank LIMIT ?`
+      )
+      .all(ftsQuery, callerId, callerId, limit) as EpisodeHitRow[]
+    for (const r of ftsEpRows) epById.set(r.id, r)
+  } catch {
+    // 兼容未建 episode 表的旧测试内存库
+  }
+
+  if (needLike || epById.size < limit) {
+    try {
+      const likeConds = tokens.map(() => "(e.summary || ' ' || e.entities) LIKE ? ESCAPE '\\'").join(' AND ')
+      const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
+      const likeEpRows = database
+        .prepare(
+          `SELECT e.id, e.scope_kind, e.scope_id, e.start_at, e.end_at, e.summary, e.entities,
+                  t.title AS task_title, g.name AS group_name, 0 AS rank
+           FROM session_episodes e
+           LEFT JOIN sessions s ON e.scope_kind IN ('dm', 'task') AND s.id = e.scope_id
+           LEFT JOIN task_threads t ON e.scope_kind = 'task' AND t.id = s.ref
+           LEFT JOIN groups g ON e.scope_kind = 'group' AND g.id = e.scope_id
+           WHERE (
+               (e.scope_kind IN ('dm', 'task') AND e.bot_id = ?)
+               OR (e.scope_kind = 'group' AND g.deleted_at IS NULL
+                   AND e.scope_id IN (SELECT group_id FROM group_members WHERE bot_id = ?))
+             )
+             AND ${likeConds}
+           ORDER BY e.start_at DESC LIMIT ?`
+        )
+        .all(callerId, callerId, ...likeParams, limit) as EpisodeHitRow[]
+      for (const r of likeEpRows) {
+        if (!epById.has(r.id)) epById.set(r.id, r)
+      }
+    } catch {
+      // 兼容未建 episode 表的旧测试内存库
+    }
+  }
 
   // ---- 1. 单聊 & 任务会话检索 ----
   const dmById = new Map<number, DmHitRow>()
@@ -297,11 +455,15 @@ export function searchOwnChat(
     | { kind: 'dm'; createdAt: string; rank: number; row: DmHitRow }
     | { kind: 'group'; createdAt: string; rank: number; row: GroupHitRow }
 
+  const episodes = [...epById.values()]
+    .sort((a, b) => (a.start_at < b.start_at ? -1 : a.start_at > b.start_at ? 1 : a.id - b.id))
+    .slice(0, limit)
+
   const unified: UnifiedHit[] = [
     ...[...dmById.values()].map((row) => ({ kind: 'dm' as const, createdAt: row.created_at, rank: row.rank, row })),
     ...[...groupById.values()].map((row) => ({ kind: 'group' as const, createdAt: row.created_at, rank: row.rank, row }))
   ]
-  if (unified.length === 0) return '没找到相关记录,可以换一组关键词再试。'
+  if (episodes.length === 0 && unified.length === 0) return '没找到相关记录,可以换一组关键词再试。'
 
   // FTS 命中(rank < 0)按相关度优先,同档按时间倒序
   unified.sort((a, b) => {
@@ -310,8 +472,8 @@ export function searchOwnChat(
   })
   const picked = unified.slice(0, limit)
 
-  // ---- 4. 为每条命中附带前后邻近上下文 ----
-  const blocks: string[] = []
+  // ---- 4. 为每条命中附带前后邻近上下文(事件摘要排前,按时间线升序) ----
+  const blocks: string[] = episodes.map(formatEpisodeHit)
   const prevDmStmt = database.prepare(
     `SELECT id, role, content, created_at FROM messages
      WHERE session_id = ? AND id < ? AND kind IN ('chat', 'relation')

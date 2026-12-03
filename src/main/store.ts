@@ -10,7 +10,7 @@ import { TASK_THREADS_DDL, migrateTaskThreadsWorkdirColumns } from './task-threa
 import { CARDS_DDL } from './kanban-core'
 import { POST_DDL } from '@shared/post-core'
 import { MCP_DDL } from './mcp-core'
-import { migrateChatFts } from './chat-search-core'
+import { migrateChatFts, migrateEpisodesFts } from './chat-search-core'
 
 // M12:全部状态进 SQLite,原子写、崩溃可恢复(WAL)
 let db: Database.Database | null = null
@@ -169,6 +169,8 @@ function migrate(database: Database.Database): void {
 
   // FTS5 全文索引(P0-1:Intl.Segmenter 预分词 + 群聊检索底座;存量自动迁移重建)
   migrateChatFts(database)
+  // 分段事件日志表与 FTS5(P1-5:仅对迁移后的新压缩生效,不伪造历史 episode)
+  migrateEpisodesFts(database)
 
   // 增量迁移:messages.hidden(Bot 间私信,2026-10)
   const columns = database.prepare('PRAGMA table_info(messages)').all() as { name: string }[]

@@ -8,6 +8,7 @@ import { listBots } from './bots'
 import { archetypeName } from '@shared/archetypes'
 import { memoryNote } from './memory'
 import { getDb, nowIso } from './store'
+import { insertSessionEpisode } from './chat-search-core'
 import { getSpace } from './space'
 import { listMessages, type SessionRow } from './sessions'
 import { attachmentLines } from './attachments'
@@ -302,6 +303,77 @@ function keepTailFrom<T extends { content: string }>(items: T[], budget: number)
   return i
 }
 
+/** 分段事件日志提炼提示词(P1-5):只针对「本次被压缩的这一段对话」出独立摘要与关键实体,与滚动检查点解耦 */
+const EPISODE_SYSTEM_PROMPT = [
+  '你是群岛的事件日志记录员。针对给定的一段对话,提炼出独立的阶段事件记录,便于日后按时间线检索回溯。',
+  '严格按以下两行输出(不要输出多余解释):',
+  'SUMMARY|200 字以内的独立事件摘要(保留里程碑、关键决定、数字与事实,不依赖更早上下文即可读懂)',
+  'ENTITIES|关键实体词列表(人名、项目名、地点、技术/文件名等,用逗号分隔,最多 8 个;没有就留空)'
+].join('\n')
+
+/** 解析 episode 提炼输出;格式不规范时退回本次检查点摘要,确保事件日志不丢失 */
+export function parseEpisodeOutput(raw: string, fallbackSummary: string): { summary: string; entities: string } {
+  let summary = ''
+  let entities = ''
+  for (const line of raw.split('\n')) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('SUMMARY|')) {
+      summary = trimmed.slice('SUMMARY|'.length).trim()
+    } else if (trimmed.startsWith('ENTITIES|')) {
+      entities = trimmed.slice('ENTITIES|'.length).trim()
+    }
+  }
+  return {
+    summary: (summary || fallbackSummary).slice(0, 500),
+    entities: entities.slice(0, 200)
+  }
+}
+
+/** 压缩成功后追加写入 session_episodes(独立摘要 + 起止时间 + 关键实体);失败只告警不打断压缩主链 */
+async function appendCompressedEpisode(opts: {
+  bot: Bot
+  creds: { baseUrl: string; apiKey: string }
+  scopeKind: 'dm' | 'task' | 'group'
+  scopeId: string
+  botId: string | null
+  startAt: string
+  endAt: string
+  transcript: string
+  fallbackSummary: string
+}): Promise<void> {
+  let parsed = { summary: opts.fallbackSummary.slice(0, 500), entities: '' }
+  try {
+    const epRes = await chatOnce({
+      baseUrl: opts.creds.baseUrl,
+      apiKey: opts.creds.apiKey,
+      model: opts.bot.modelId,
+      maxTokens: 320,
+      temperature: 0.2,
+      messages: [
+        { role: 'system', content: EPISODE_SYSTEM_PROMPT },
+        { role: 'user', content: `【本次压缩段对话】\n${opts.transcript}` }
+      ]
+    })
+    parsed = parseEpisodeOutput(epRes.content, opts.fallbackSummary)
+  } catch (err) {
+    console.warn('[steward] episode 提炼调用失败,退回检查点摘要落库:', err)
+  }
+  try {
+    insertSessionEpisode(getDb(), {
+      scopeKind: opts.scopeKind,
+      scopeId: opts.scopeId,
+      botId: opts.botId,
+      startAt: opts.startAt,
+      endAt: opts.endAt,
+      summary: parsed.summary,
+      entities: parsed.entities,
+      createdAt: nowIso()
+    })
+  } catch (err) {
+    console.warn('[steward] session_episodes 落库失败(不影响检查点):', err)
+  }
+}
+
 /** 单聊压缩核心:transcript 行带短时间前缀(件 3),摘要要求首行时间范围;
  *  finish_reason=length 的半截摘要拒绝落盘(P2-1),下回合重试。
  *  tools(P1c):触发回合的工具数组,压缩事件 tokensBySection 据此补 tools 键 */
@@ -351,6 +423,17 @@ async function summarizeDm(bot: Bot, session: SessionRow, tail: ChatMessage[], k
     console.warn('[steward] 摘要写回跳过:cutoff 已被并发压缩推进,保留较新的结果')
     return false
   }
+  await appendCompressedEpisode({
+    bot,
+    creds: { baseUrl: creds.baseUrl, apiKey: creds.apiKey },
+    scopeKind: session.kind === 'task' ? 'task' : 'dm',
+    scopeId: session.id,
+    botId: bot.id,
+    startAt: toSummarize[0]!.createdAt,
+    endAt: toSummarize[toSummarize.length - 1]!.createdAt,
+    transcript,
+    fallbackSummary: summary
+  })
   getDb()
     .prepare('INSERT INTO context_events (session_id, kind, detail, created_at) VALUES (?, ?, ?, ?)')
     .run(
@@ -466,6 +549,17 @@ async function summarizeGroup(
     console.warn('[steward] 群摘要写回跳过:cutoff 已被并发压缩推进,保留较新的结果')
     return false
   }
+  await appendCompressedEpisode({
+    bot,
+    creds: { baseUrl: creds.baseUrl, apiKey: creds.apiKey },
+    scopeKind: 'group',
+    scopeId: groupId,
+    botId: null,
+    startAt: toSummarize[0]!.created_at,
+    endAt: toSummarize[toSummarize.length - 1]!.created_at,
+    transcript,
+    fallbackSummary: summary
+  })
   getDb()
     .prepare("INSERT INTO context_events (session_id, kind, detail, created_at) VALUES (?, 'group-compact', ?, ?)")
     .run(
