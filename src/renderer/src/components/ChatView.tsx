@@ -72,6 +72,7 @@ import {
 } from '../utils/turn-display'
 import { loadTurnProcessPref, turnProcessPrefExpanded } from '../utils/turn-process-pref'
 import { TurnFiles } from './TurnFiles'
+import { TurnArtifacts } from './TurnArtifacts'
 import { useTranslation } from '../i18n'
 
 // 单聊(M3):流式回复,思考过程折叠;居民私信以事件行内联展示(DS Bot 式);
@@ -647,6 +648,7 @@ export default function ChatView({
                 <Fragment key={item.group.key}>
                   {divider}
                   <SilentTurnFold group={item.group} running={item.running} />
+                  {!item.running && <TurnArtifacts timeline={item.group.timeline} />}
                   {/* 回合改动文件卡(2026-11-18):静默回信写文件同款挂载;运行中不渲染半截清单 */}
                   {!item.running && <TurnFiles timeline={item.group.timeline} />}
                 </Fragment>
@@ -792,6 +794,8 @@ function TurnGroupView({
         <TurnFold group={group} running={running} thinking={thinking} queued={queued} onOpenExchange={onOpenExchange} />
       )}
       {group.anchor && <Bubble message={group.anchor} selection={selFor(group.anchor.id)} />}
+      {/* 回合成品呈递卡(2026-12-03 Artifacts):正文气泡之后、改动文件卡之前 */}
+      {!running && <TurnArtifacts timeline={group.timeline} />}
       {/* 回合改动文件卡(2026-11-18):正文气泡之后,卡宽=消息列宽(.turn-files 自带 width:78%);运行中不渲染半截清单 */}
       {!running && <TurnFiles timeline={group.timeline} />}
     </>

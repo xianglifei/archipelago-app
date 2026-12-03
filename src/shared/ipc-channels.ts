@@ -57,6 +57,16 @@ export const IPC = {
   ImageReadFull: 'arch:image:read-full',
   /** 在独立查看器窗口打开图片(单例,新图替换内容) */
   ImgViewerOpen: 'arch:img-viewer:open',
+  /** 在独立 Artifact 预览窗口打开作品(HTML/SVG/Mermaid,单例复用) */
+  ArtifactViewerOpen: 'arch:artifact-viewer:open',
+  /** Artifact 预览窗读本机源码(≤2MB,仅预览窗可调) */
+  ArtifactViewerRead: 'arch:artifact-viewer:read',
+  /** Artifact 预览窗切换置顶 */
+  ArtifactViewerSetPin: 'arch:artifact-viewer:set-pin',
+  /** Artifact 预览窗外链转交系统浏览器 */
+  ArtifactViewerOpenExternal: 'arch:artifact-viewer:open-external',
+  /** Artifact 预览窗导出 PNG/SVG */
+  ArtifactViewerExport: 'arch:artifact-viewer:export',
   WorkspaceOpen: 'arch:workspace:open',
   HiddenDmsGet: 'arch:hidden-dms:get',
   HiddenDmsSet: 'arch:hidden-dms:set',
@@ -222,7 +232,11 @@ export const EV = {
   /** 阅读器窗口加载/切换文件(单例窗口被再次触发打开时下发,含首开的排队路径);payload=MdReaderLoadEvent */
   MdReaderLoad: 'ev:md-reader:load',
   /** 查看器窗口加载/切换图片(语义同 MdReaderLoad);payload=ImgViewerLoadEvent */
-  ImgViewerLoad: 'ev:img-viewer:load'
+  ImgViewerLoad: 'ev:img-viewer:load',
+  /** Artifact 预览窗加载/切换作品(文件或临时代码片段);payload=ArtifactViewerLoadEvent */
+  ArtifactViewerLoad: 'ev:artifact-viewer:load',
+  /** Artifact 预览窗热更新通知(文件被外部/居民修改);payload=ArtifactViewerReloadEvent */
+  ArtifactViewerReload: 'ev:artifact-viewer:reload'
 } as const
 
 /** 阅读器窗口加载事件:主进程 openMdReader 下发(窗口已就绪直发;首开未就绪先排队,did-finish-load 后补发) */
@@ -232,6 +246,16 @@ export interface MdReaderLoadEvent {
 
 /** 查看器窗口加载事件:语义同 MdReaderLoadEvent,原图由查看器窗口自行经 ImageReadFull 拉取 */
 export interface ImgViewerLoadEvent {
+  path: string
+}
+
+/** Artifact 预览窗加载事件:文件模式由窗口经 ArtifactViewerRead 拉取源码,内联模式直接带 code */
+export type ArtifactViewerLoadEvent =
+  | { mode: 'file'; path: string; kind: import('./artifact-core').ArtifactKind; title?: string; summary?: string }
+  | { mode: 'inline'; kind: import('./artifact-core').ArtifactKind; code: string; title?: string }
+
+/** Artifact 预览窗文件热更新事件 */
+export interface ArtifactViewerReloadEvent {
   path: string
 }
 

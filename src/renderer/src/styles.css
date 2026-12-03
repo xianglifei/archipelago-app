@@ -3049,6 +3049,126 @@ a {
 
 /* 卡容器:与消息列同宽(.msg 的 max-width 同款 78%,左对齐;2026-11-18 走查:不随内容收缩,
    折叠态的头部条也一样宽) */
+/* 回合成品呈递卡(2026-12-03 Artifacts):与 .turn-files 同宽(78%),点击在独立预览窗打开 */
+.turn-artifacts {
+  align-self: flex-start;
+  width: 78%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.artifact-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.artifact-card:hover {
+  border-color: var(--accent, #2563eb);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+}
+
+.artifact-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.artifact-card-icon.artifact-kind-html {
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+}
+
+.artifact-card-icon.artifact-kind-svg {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.artifact-card-icon.artifact-kind-mermaid {
+  background: rgba(139, 92, 246, 0.12);
+  color: #7c3aed;
+}
+
+.artifact-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.artifact-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.artifact-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artifact-card-badge {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.artifact-card-badge.artifact-kind-html {
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+}
+
+.artifact-card-badge.artifact-kind-svg {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+}
+
+.artifact-card-badge.artifact-kind-mermaid {
+  background: rgba(139, 92, 246, 0.1);
+  color: #7c3aed;
+}
+
+.artifact-card-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artifact-card-cta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent, #2563eb);
+}
+
 .turn-files {
   align-self: flex-start;
   width: 78%;

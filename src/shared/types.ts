@@ -133,6 +133,10 @@ export interface ToolEventMeta {
   add?: number
   /** 本次写入/编辑的删行数(同上) */
   del?: number
+  /** present_artifact 成品呈递(2026-12-03):作品类型/标题/摘要,与 path 配合在对话流渲染成品卡片 */
+  artifactKind?: import('./artifact-core').ArtifactKind
+  artifactTitle?: string
+  artifactSummary?: string
 }
 
 /** 附件 intake 项:粘贴/拖拽进来的东西要么是「有真实路径的文件」(Finder 复制/拖入),要么是「无路径的图片字节」(截图、网页复制图片) */
@@ -223,6 +227,30 @@ export type MdTextReadResult =
       /** 原始 errno 等(仅日志/排查用,不直接展示) */
       detail?: string
     }
+
+/** Artifact 独立预览窗打开入参:支持本地文件与对话内联代码块两种入口 */
+export type ArtifactOpenInput =
+  | { mode: 'file'; path: string; title?: string; summary?: string }
+  | { mode: 'inline'; kind: import('./artifact-core').ArtifactKind; code: string; title?: string }
+
+/** Artifact 独立预览窗读本机源码结果 */
+export type ArtifactReadResult =
+  | { ok: true; kind: import('./artifact-core').ArtifactKind; content: string; size: number; mtimeMs: number }
+  | {
+      ok: false
+      reason: 'bad-path' | 'not-found' | 'no-access' | 'unsupported' | 'too-large' | 'binary' | 'read-error'
+      detail?: string
+    }
+
+/** Artifact 导出入参(PNG dataURL 或 SVG 源码) */
+export interface ArtifactExportInput {
+  format: 'png' | 'svg'
+  defaultName: string
+  /** format='png' 时为 data:image/png;base64,...; format='svg' 时为 SVG 文本 */
+  data: string
+}
+
+export type ArtifactExportResult = { ok: true; savedPath: string } | { ok: false; canceled?: boolean; detail?: string }
 
 export interface BootState {
   /** login=整屏登录门(0.8 账号即门);app=已解锁,进向导或主界面 */
@@ -556,6 +584,7 @@ export type ToolId =
   | 'search_files'
   | 'write_file'
   | 'edit_file'
+  | 'present_artifact'
   | 'run_command'
   | 'send_letter'
   | 'read_mailbox'
@@ -1134,6 +1163,16 @@ export interface RendererApi {
   imageReadFull(path: string): Promise<ImageFullReadResult>
   /** 在独立查看器窗口打开图片(单例窗口,新图替换内容) */
   imgViewerOpen(path: string): Promise<void>
+  /** 在独立 Artifact 预览窗口打开作品(文件或对话代码片段) */
+  artifactViewerOpen(input: ArtifactOpenInput): Promise<void>
+  /** Artifact 预览窗读本机源码(≤2MB,仅预览窗 webContents 可调) */
+  artifactViewerRead(path: string): Promise<ArtifactReadResult>
+  /** Artifact 预览窗切换置顶状态(Always on Top) */
+  artifactViewerSetPin(pinned: boolean): Promise<boolean>
+  /** Artifact 预览窗打开外部 http(s) 链接(仅预览窗可调,转交系统浏览器) */
+  artifactViewerOpenExternal(url: string): Promise<void>
+  /** Artifact 预览窗导出文件(PNG/SVG,弹系统保存对话框) */
+  artifactViewerExport(input: ArtifactExportInput): Promise<ArtifactExportResult>
   /** 在系统文件管理器中打开该居民的工作区目录(不存在先建);返回错误文案,空串 = 成功 */
   workspaceOpen(botId: string): Promise<string>
   /** 侧栏「已隐藏的对话」:被隐藏会话的居民 id 列表 */

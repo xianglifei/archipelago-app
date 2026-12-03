@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { statSync } from 'node:fs'
 import type {
-  AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
+  ArtifactExportInput, ArtifactExportResult, ArtifactOpenInput, ArtifactReadResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
 } from '@shared/types'
 import { EV, IPC } from '@shared/ipc-channels'
 import { getProvider } from '@shared/providers'
@@ -32,6 +32,14 @@ import { listMacApps, openWithApp } from './open-with'
 import { ensureWorkspaceDir } from './workspace'
 import { expandHomePath, isMdReaderSender, openMdReader, readTextForMdReader } from './md-reader'
 import { isImgViewerSender, openImgViewer } from './img-viewer'
+import {
+  exportArtifactFile,
+  isArtifactViewerSender,
+  openArtifactExternalUrl,
+  openArtifactViewer,
+  readTextForArtifactViewer,
+  setArtifactViewerPinned
+} from './artifact-viewer'
 import { botCapabilities } from './tools'
 import {
   botTaskEntries,
@@ -448,6 +456,29 @@ export function registerIpc(): void {
       return { ok: false, reason: 'bad-path' }
     }
     return readImageFullForViewer(p)
+  })
+
+  // ── 内置 Artifact 独立预览窗口(2026-12-03 拍板:与 md-reader / img-viewer 永久独立) ──
+  ipcMain.handle(IPC.ArtifactViewerOpen, (_e, input: ArtifactOpenInput) => {
+    if (input && typeof input === 'object') openArtifactViewer(input)
+  })
+  ipcMain.handle(IPC.ArtifactViewerRead, (e, p: string): Promise<ArtifactReadResult> => {
+    if (!isArtifactViewerSender(e.sender)) {
+      return Promise.resolve({ ok: false, reason: 'bad-path' })
+    }
+    return readTextForArtifactViewer(p)
+  })
+  ipcMain.handle(IPC.ArtifactViewerSetPin, (e, pinned: boolean): boolean => {
+    if (!isArtifactViewerSender(e.sender)) return false
+    return setArtifactViewerPinned(!!pinned)
+  })
+  ipcMain.handle(IPC.ArtifactViewerOpenExternal, (e, url: string): Promise<void> => {
+    if (!isArtifactViewerSender(e.sender)) return Promise.resolve()
+    return openArtifactExternalUrl(url)
+  })
+  ipcMain.handle(IPC.ArtifactViewerExport, (e, input: ArtifactExportInput): Promise<ArtifactExportResult> => {
+    if (!isArtifactViewerSender(e.sender)) return Promise.resolve({ ok: false, detail: 'forbidden' })
+    return exportArtifactFile(input)
   })
 
   // 侧栏「已隐藏的对话」(UI 偏好,存 meta KV)

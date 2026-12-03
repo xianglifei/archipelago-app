@@ -40,7 +40,8 @@ export default defineConfig({
         input: {
           index: resolve('src/renderer/index.html'),
           'md-reader': resolve('src/renderer/md-reader.html'),
-          'img-viewer': resolve('src/renderer/img-viewer.html')
+          'img-viewer': resolve('src/renderer/img-viewer.html'),
+          'artifact-viewer': resolve('src/renderer/artifact-viewer.html')
         }
       }
     }

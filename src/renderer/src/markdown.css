@@ -217,6 +217,20 @@
   text-transform: uppercase;
 }
 
+.code-block-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.code-block-preview {
+  color: #93c5fd;
+}
+
+.code-block-preview:hover {
+  color: #bfdbfe;
+}
+
 .code-block-copy {
   display: inline-flex;
   align-items: center;

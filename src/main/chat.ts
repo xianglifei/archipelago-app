@@ -557,6 +557,7 @@ type ToolKey = { k: string; p?: Record<string, string | number> }
 const TOOL_ZH: Record<string, string> = {
   'chat.tool.write': '写入 {{file}}',
   'chat.tool.edit': '编辑 {{file}}',
+  'chat.tool.presentArtifact': '呈递作品「{{title}}」',
   'chat.tool.run': '执行 {{cmd}}',
   'chat.tool.search': '搜索「{{q}}」',
   'chat.tool.fetch': '读网页 {{url}}',
@@ -576,6 +577,7 @@ const TOOL_ZH: Record<string, string> = {
   'chat.out.noResults': '无结果',
   'chat.out.failed': '失败',
   'chat.out.registered': '已登记',
+  'chat.out.presented': '已呈递',
   'chat.out.updated': '已改',
   'chat.out.canceled': '已取消',
   'chat.out.notDone': '未成'
@@ -593,6 +595,13 @@ export function toolEventLabelKey(name: string, args: Record<string, unknown>): 
     if (!p) return null
     const base = p.slice(p.lastIndexOf('/') + 1) || p
     return { k: name === 'write_file' ? 'chat.tool.write' : 'chat.tool.edit', p: { file: clip(base, 48) } }
+  }
+  if (name === 'present_artifact') {
+    const title = String(args.title ?? '').trim()
+    const p = String(args.path ?? '').trim()
+    const base = p.slice(p.lastIndexOf('/') + 1) || p
+    const shown = title || base
+    return shown ? { k: 'chat.tool.presentArtifact', p: { title: clip(shown, 48) } } : null
   }
   if (name === 'run_command') {
     const c = String(args.command ?? '').trim().replace(/\s+/g, ' ')
@@ -659,6 +668,9 @@ export function toolEventOutcomeKey(
         ? { k: 'chat.out.noResults' }
         : { k: 'chat.out.failed' }
   }
+  if (name === 'present_artifact') {
+    return result.startsWith('已呈递作品') ? { k: 'chat.out.presented' } : { k: 'chat.out.notDone' }
+  }
   if (name === 'set_task' || name === 'update_task' || name === 'cancel_task') {
     if (result.startsWith('已登记')) return { k: 'chat.out.registered' }
     if (result.startsWith('已改好')) return { k: 'chat.out.updated' }
@@ -698,7 +710,11 @@ function beginToolEvent(
     const meta: ToolEventMeta = { toolName: name, status: 'running', labelK: labelKey }
     // 写入/编辑的目标路径存绝对路径(与工具实际执行的解析一致),界面文件名可点开文件;
     // 任务回合按执行基点解析(2026-11-10)
-    if ((name === 'write_file' || name === 'edit_file') && typeof args.path === 'string' && args.path.trim()) {
+    if (
+      (name === 'write_file' || name === 'edit_file' || name === 'present_artifact') &&
+      typeof args.path === 'string' &&
+      args.path.trim()
+    ) {
       meta.path = resolveBotPath(bot, args.path, execRoot)
     }
     messageId = insertMessage(session.id, 'assistant', label, null, false, 'tool', meta, undefined, turnId).id
@@ -913,8 +929,14 @@ export async function runToolLoop(
         if (event) processRows++
         let outcome: string
         try {
-          // 行级改动统计(回合改动文件卡):每次调用一个新鲜出口,工具成功落笔才回填
+          // 行级改动统计(回合改动文件卡)+ 成品呈递出口(Artifacts):每次调用新鲜出口,成功落笔才回填
           const fileStats: { add?: number; del?: number } = {}
+          const artifactOut: {
+            path?: string
+            kind?: import('@shared/artifact-core').ArtifactKind
+            title?: string
+            summary?: string
+          } = {}
           outcome = await executeTool(bot, call.name, safeParseJson(call.arguments), {
             depth: opts.depth,
             signal: opts.signal,
@@ -925,14 +947,21 @@ export async function runToolLoop(
             threadId: opts.threadId,
             sessionId: opts.sessionId,
             execBase: opts.execBase,
-            fileStatsOut: fileStats
+            fileStatsOut: fileStats,
+            artifactOut
           })
-          event?.done(
-            outcome,
-            fileStats.add !== undefined || fileStats.del !== undefined
-              ? { add: fileStats.add, del: fileStats.del }
-              : undefined
-          )
+          const metaPatch: Partial<ToolEventMeta> = {}
+          if (fileStats.add !== undefined || fileStats.del !== undefined) {
+            metaPatch.add = fileStats.add
+            metaPatch.del = fileStats.del
+          }
+          if (artifactOut.path && artifactOut.kind && artifactOut.title) {
+            metaPatch.path = artifactOut.path
+            metaPatch.artifactKind = artifactOut.kind
+            metaPatch.artifactTitle = artifactOut.title
+            if (artifactOut.summary) metaPatch.artifactSummary = artifactOut.summary
+          }
+          event?.done(outcome, Object.keys(metaPatch).length > 0 ? metaPatch : undefined)
         } catch (err) {
           outcome = `工具 ${call.name} 执行失败:${err instanceof Error ? err.message : String(err)}`
           event?.fail()
