@@ -4,8 +4,8 @@ import { join } from 'node:path'
 
 const ROOT = join(__dirname, '..', '..')
 
-/** 官网三页(website/README.md:三页 header 导航共享同源口径,改导航须三页同步) */
-const PAGES = ['index.html', 'download.html', 'whatsnew.html']
+/** 官网四页(website/README.md:四页 header 导航共享同源口径,改导航须四页同步) */
+const PAGES = ['index.html', 'pricing.html', 'download.html', 'whatsnew.html']
 
 /**
  * 文档入口的源码契约(2026-11-13 需求):三页导航都在「新功能」与「下载」之间挂「文档」,
@@ -34,9 +34,14 @@ function navItems(nav: string): NavItem[] {
 }
 
 describe('官网 header 导航:文档入口(静态契约)', () => {
-  it.each(PAGES)('%s 的导航顺序是 首页 → 新功能 → 文档 → 开源仓库 → 下载', (file) => {
+  it.each(PAGES)('%s 的导航顺序是 首页 → 定价 → 新功能 → 文档 → 开源仓库 → 下载', (file) => {
     const labels = navItems(pageNav(file)).map((i) => i.label)
-    expect(labels).toEqual(['首页', '新功能', '文档', '开源仓库', '下载'])
+    expect(labels).toEqual(['首页', '定价', '新功能', '文档', '开源仓库', '下载'])
+  })
+
+  it.each(PAGES)('%s 的「定价」指向 pricing.html', (file) => {
+    const pricing = navItems(pageNav(file)).find((i) => i.label === '定价')
+    expect(pricing?.href).toBe('pricing.html')
   })
 
   it.each(PAGES)('%s 的「文档」指向文档站文章首页,不绕 301', (file) => {

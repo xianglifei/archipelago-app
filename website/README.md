@@ -16,6 +16,7 @@
 ```
 website/
 ├── index.html      # 官网首页(191KB;原始交接单文件 17.6MB,压缩后曾 4.3MB,拆分后图片外置)
+├── pricing.html    # 定价页(免费版自带 DeepSeek Key + 群岛积分包双卡、两种方式对比与 FAQ)
 ├── download.html   # 下载页(67KB;Mac 按钮已指向最新正式版 DMG;「开源与文档」卡片指向 GitHub 仓库与 docs.qundao.app)
 ├── whatsnew.html   # 新功能页(64KB;2026-11-04 上线,最近 3 版用户版更新日志;发新版后手工补一版)
 ├── assets/         # 外置图片(44 个,sha256 前 16 位命名;scripts/website-extract-assets.mjs 维护)
@@ -24,7 +25,7 @@ website/
 └── README.md
 ```
 
-「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。三页 header 导航与页脚布局共享同源 CSS 口径(wrap 1160/96、三联导航选择器),改导航样式须三页同步。导航五项(2026-12-01 起):首页/新功能/文档(docs 外链)/开源仓库(GitHub 外链,插在文档与下载之间)/下载(nav-cta);外链均同窗口直跳,不加 target。五项比四项宽,窄屏防溢出:≤480px 收 padding 8px/min-width 36px,≤340px 再收 padding 5px/字号 11px(320-768 实测均收进视口)。
+「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。四页 header 导航与页脚布局共享同源 CSS 口径(wrap 1120/96、四页同源导航选择器),改导航样式须四页同步。导航六项(2026-12-03 起):首页/定价/新功能/文档(docs 外链)/开源仓库(GitHub 外链,插在文档与下载之间)/下载(nav-cta);外链均同窗口直跳,不加 target。窄屏防溢出:≤480px 收 padding 6px/min-width 0,≤340px 再收 padding 4px/字号 11px。
 
 ## 本地预览
 

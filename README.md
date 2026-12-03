@@ -9,6 +9,7 @@
 <p align="center">
   macOS / Windows
   &nbsp;·&nbsp; <a href="https://qundao.app/download"><strong>下载</strong></a>
+  &nbsp;·&nbsp; <a href="https://qundao.app/pricing">定价</a>
   &nbsp;·&nbsp; <a href="https://docs.qundao.app"><strong>文档</strong></a>
   &nbsp;·&nbsp; <a href="https://qundao.app">官网</a>
   &nbsp;·&nbsp; <a href="https://github.com/xianglifei/archipelago-app">GitHub</a>
@@ -91,7 +92,7 @@ npm run dist
 | `tests/` | Vitest 单元与集成测试 |
 | `docs/` | 官方文档站（[docs.qundao.app](https://docs.qundao.app)，fumadocs 静态导出） |
 | `docs/readme/` | README 配图与生成方式 |
-| `website/` | 官网静态站（日光海岸三页：首页、新功能、下载页 + Cloudflare Workers 部署配置） |
+| `website/` | 官网静态站（日光海岸四页：首页、定价、新功能、下载页 + Cloudflare Workers 部署配置） |
 | `scripts/` | 发版、官网、素材等工程脚本 |
 
 ## 下载与反馈

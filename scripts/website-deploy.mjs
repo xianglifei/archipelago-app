@@ -130,7 +130,7 @@ if (process.argv.includes('--no-write')) {
 //      whatsnew-archive.html 档案页刻意不上线——「更多版本历史」入口隐藏期,线上不可达) ----
 fs.rmSync(stageDir, { recursive: true, force: true })
 fs.mkdirSync(stageDir)
-for (const name of ['index.html', 'download.html', 'whatsnew.html', '_headers', 'invite-hero.webp']) {
+for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', '_headers', 'invite-hero.webp']) {
   fs.copyFileSync(path.join(siteDir, name), path.join(stageDir, name))
 }
 // 图片资源目录(2026-11-05 起三页图片外置,scripts/website-extract-assets.mjs 维护)
@@ -147,7 +147,7 @@ if (r.status !== 0) fail('wrangler deploy 失败(website/wrangler.jsonc:assets=w
 // 页面(apex/www/下载页):必须 200(任何通道)。
 // sea/api/usage:对齐 cloud postflight 口径——拿到非 5xx 的 HTTP 响应即算活(根路径 404 是 worker 正常应答);
 // 它们不通=存量域受影响,必须立即回查 cloud。
-const pages = ['https://qundao.app/', 'https://qundao.app/download', 'https://qundao.app/whatsnew', 'https://www.qundao.app/']
+const pages = ['https://qundao.app/', 'https://qundao.app/pricing', 'https://qundao.app/download', 'https://qundao.app/whatsnew', 'https://www.qundao.app/']
 const siblings = ['https://sea.qundao.app/', 'https://api.qundao.app/', 'https://usage.qundao.app/']
 function pageOk(u) {
   return codeAny(u) === '200'
@@ -174,4 +174,6 @@ if (!served.includes(dmgUrl)) fail('线上 download.html 未包含目标直链(�
 if (!served.includes(macStatusLabel)) fail(`线上 download.html 未包含 Mac 版本号标注「${macStatusLabel}」(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
 const servedWn = fetchAny('https://qundao.app/whatsnew') || fetchAny('https://www.qundao.app/whatsnew.html')
 if (!servedWn.includes('新功能')) fail('线上 whatsnew 页未包含「新功能」内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 全通,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
+const servedPricing = fetchAny('https://qundao.app/pricing') || fetchAny('https://www.qundao.app/pricing.html')
+if (!servedPricing.includes('免费上岛，按需补给')) fail('线上 pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 全通,定价页已上线,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
