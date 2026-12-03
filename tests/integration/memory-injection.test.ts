@@ -47,7 +47,14 @@ vi.mock('../../src/main/official-catalog', () => ({
 }))
 
 import { buildContextMessages } from '../../src/main/steward'
-import { addMemory, memoryForPrompt, memoryNote, ownerAddStatement } from '../../src/main/memory'
+import {
+  OWN_MEMORY_BUDGET,
+  SHARED_MEMORY_BUDGET,
+  addMemory,
+  memoryForPrompt,
+  memoryNote,
+  ownerAddStatement
+} from '../../src/main/memory'
 import type { SessionRow } from '../../src/main/sessions'
 import type { LlmMessage } from '../../src/main/llm'
 import { SKILLS_DDL } from '../../src/main/skills-core'
@@ -230,6 +237,43 @@ describe('记忆注入位置(批次②)', () => {
     // 久远且未变更的稳定身份不强加日期噪音
     expect(note).toContain('- 岛主是独立开发者')
     expect(note).not.toContain('[2025-01-10] 岛主是独立开发者')
+  })
+
+  it('P0-3 注入预算:shared/own 超预算时优先保留「语气:」与最近条目,并提示用 read_own_chat 回溯', () => {
+    const memDir = join(DATA_ROOT, 'memory')
+    mkdirSync(memDir, { recursive: true })
+    // 构造远超 2500 字的 shared 记忆(旧条在前,新条在后)
+    const sharedLines = Array.from(
+      { length: 25 },
+      (_, i) => `- [2026-11-${String(i + 1).padStart(2, '0')}] 集体约定#${i + 1}:${'约'.repeat(140)}`
+    )
+    writeFileSync(join(memDir, 'shared.md'), `${sharedLines.join('\n')}\n`)
+
+    // 构造远超 2500 字的 own 记忆:最老的条目是「语气:」,后面是 25 条普通工作笔记
+    const ownLines = [
+      '- [2026-09-01] 语气:永远保持直白简洁',
+      ...Array.from(
+        { length: 25 },
+        (_, i) => `- [2026-11-${String(i + 1).padStart(2, '0')}] 工作笔记#${i + 1}:${'记'.repeat(140)}`
+      )
+    ]
+    writeFileSync(join(memDir, `${momo.id}.md`), `${ownLines.join('\n')}\n`)
+
+    const note = memoryNote(momo.id) ?? ''
+    // 集体记忆:保留最新条目,淘汰最早条目,并提示可用 read_own_chat 回溯
+    expect(note).toContain('集体约定#25:')
+    expect(note).not.toContain('集体约定#1:')
+    expect(note).toContain('较早的集体记忆因预算未展开')
+    expect(note).toContain('read_own_chat')
+
+    // 私有记忆:最老的「语气:」依然被优先保留,同时保留最新工作笔记、淘汰最早工作笔记
+    expect(note).toContain('永远保持直白简洁')
+    expect(note).toContain('工作笔记#25:')
+    expect(note).not.toContain('工作笔记#1:')
+    expect(note).toContain('较早的工作笔记因预算未展开')
+
+    // 验证整体长度受预算约束(含节标题与提示句留少量余量)
+    expect(note.length).toBeLessThan(SHARED_MEMORY_BUDGET + OWN_MEMORY_BUDGET + 500)
   })
 })
 

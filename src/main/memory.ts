@@ -164,6 +164,10 @@ const CURATE_THRESHOLD = 5
 const OBSERVATIONS_CAP = 500
 /** 注入上下文的画像预算(字符):分节按优先级取,超预算截断 */
 const OWNER_NOTE_BUDGET = 1500
+/** 注入上下文的集体记忆预算(字符):优先保留最近条目,超预算提示用检索工具回溯 */
+export const SHARED_MEMORY_BUDGET = 2500
+/** 注入上下文的居民私有记忆预算(字符):优先保留「语气:」与最近工作笔记,超预算提示用检索工具回溯 */
+export const OWN_MEMORY_BUDGET = 2500
 
 interface ObservationsFile {
   nextId: number
@@ -403,6 +407,21 @@ function ownerNote(): string | null {
 
 const TONE_PREFIX_RE = /^(\[[^\]]+\]\s*)?语气:/
 
+/** 在字符预算内优先保留尾部(最近)条目,返回按原时间序排列的保留项与省略条数 */
+function pickRecentWithinBudget(items: string[], budget: number): { kept: string[]; omitted: number; used: number } {
+  const picked: string[] = []
+  let used = 0
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!
+    const cost = item.length + 3 // "- " + "\n"
+    if (used + cost > budget) continue
+    picked.push(item)
+    used += cost
+  }
+  picked.reverse()
+  return { kept: picked, omitted: items.length - picked.length, used }
+}
+
 /** 注入上下文的记忆段(冻结快照语义:每回合重建,变更下轮生效;岛主档案 → 集体 → 私有,越靠前越少变,保 prompt cache 前缀稳定) */
 export function memoryNote(botId: string): string | null {
   const { own, shared } = memoryForPrompt(botId)
@@ -410,20 +429,39 @@ export function memoryNote(botId: string): string | null {
   const owner = ownerNote()
   if (owner) parts.push(owner)
   if (shared.length > 0) {
-    parts.push(`[集体记忆 · 岛上的约定与决定]\n${shared.map((t) => `- ${t}`).join('\n')}`)
+    const { kept, omitted } = pickRecentWithinBudget(shared, SHARED_MEMORY_BUDGET)
+    const lines = kept.map((t) => `- ${t}`)
+    if (omitted > 0) {
+      lines.push(`（另有 ${omitted} 条较早的集体记忆因预算未展开，需要细节时可用 read_own_chat 检索历史对话）`)
+    }
+    if (lines.length > 0) {
+      parts.push(`[集体记忆 · 岛上的约定与决定]\n${lines.join('\n')}`)
+    }
   }
-  // 语气偏好(0.8 L2):岛主的语气调教单独成节、放在工作笔记之前,长期生效(保留日期前缀)
-  const toneNotes = own.filter((t) => TONE_PREFIX_RE.test(t))
-  const notes = own.filter((t) => !TONE_PREFIX_RE.test(t))
-  if (toneNotes.length > 0) {
-    parts.push(
-      `[语气偏好 · 岛主希望你这样说话]\n${toneNotes
-        .map((t) => `- ${t.replace(TONE_PREFIX_RE, (_, datePrefix?: string) => (datePrefix ? `${datePrefix.trim()} ` : '')).trim()}`)
-        .join('\n')}`
-    )
+  // 语气偏好(0.8 L2):岛主的语气调教单独成节、放在工作笔记之前,优先占用私有记忆预算
+  const toneRaw = own.filter((t) => TONE_PREFIX_RE.test(t))
+  const notesRaw = own.filter((t) => !TONE_PREFIX_RE.test(t))
+  const toneFormatted = toneRaw.map((t) =>
+    t.replace(TONE_PREFIX_RE, (_, datePrefix?: string) => (datePrefix ? `${datePrefix.trim()} ` : '')).trim()
+  )
+  const tonePicked = pickRecentWithinBudget(toneFormatted, OWN_MEMORY_BUDGET)
+  const notesBudget = Math.max(0, OWN_MEMORY_BUDGET - tonePicked.used)
+  const notesPicked = pickRecentWithinBudget(notesRaw, notesBudget)
+
+  if (tonePicked.kept.length > 0) {
+    const lines = tonePicked.kept.map((t) => `- ${t}`)
+    if (tonePicked.omitted > 0 && notesPicked.kept.length === 0) {
+      lines.push(`（另有 ${tonePicked.omitted} 条较早的记忆因预算未展开，需要细节时可用 read_own_chat 检索历史对话）`)
+    }
+    parts.push(`[语气偏好 · 岛主希望你这样说话]\n${lines.join('\n')}`)
   }
-  if (notes.length > 0) {
-    parts.push(`[你的记忆 · 你和岛主之间的工作笔记]\n${notes.map((t) => `- ${t}`).join('\n')}`)
+  const totalNotesOmitted = notesPicked.omitted + (notesPicked.kept.length > 0 ? tonePicked.omitted : 0)
+  if (notesPicked.kept.length > 0 || totalNotesOmitted > 0) {
+    const lines = notesPicked.kept.map((t) => `- ${t}`)
+    if (totalNotesOmitted > 0) {
+      lines.push(`（另有 ${totalNotesOmitted} 条较早的工作笔记因预算未展开，需要细节时可用 read_own_chat 检索历史对话）`)
+    }
+    parts.push(`[你的记忆 · 你和岛主之间的工作笔记]\n${lines.join('\n')}`)
   }
   return parts.length > 0 ? parts.join('\n\n') : null
 }
