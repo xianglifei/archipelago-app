@@ -8,6 +8,7 @@ import { listBots } from './bots'
 import { chatOnce, llmCredentials } from './llm'
 import { getSpace } from './space'
 import { metaGet, metaSet } from './store'
+import { mergeDateSpan } from './memory-curation-core'
 
 // 记忆(M6):Markdown 文件,双作用域(每 Bot 私有 + 集体记忆)+ 岛主档案(M6.11,JSON)
 // 被动整理(6.2):每轮 DM / 群聊回合结束后由独立的 memory review 判断该记什么(群聊同样只记岛主亲口说的)
@@ -466,12 +467,50 @@ export function memoryNote(botId: string): string | null {
   return parts.length > 0 ? parts.join('\n\n') : null
 }
 
-function reviewSystemPrompt(isMain: boolean, group = false): string {
+/** review 每次最多生效的操作条数(程序侧硬上限,与 prompt「最多三行」对齐) */
+const REVIEW_MAX_OPS = 3
+/** review 附带的当前工作笔记条数(取尾部最近条目,供 UPDATE 原地更新) */
+const REVIEW_EXISTING_WINDOW = 20
+/** 前文上下文每条消息截断字符数 */
+const REVIEW_CONTEXT_CLIP = 500
+/** 密钥/敏感凭据程序级红线兜底(防模型被诱导或误记) */
+const SECRET_PATTERN =
+  /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{16,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/
+
+export interface ReviewTurnMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+function containsSecret(text: string): boolean {
+  return SECRET_PATTERN.test(text)
+}
+
+/** 原地更新某 scope 指定行号的工作笔记,保留原日期或扩展为日期区间,旧文归档进 history */
+function updateMemoryLine(scope: string, line: number, newText: string): boolean {
+  const trimmed = newText.trim().slice(0, 300)
+  if (!trimmed) return false
+  const entries = readScope(scope)
+  if (line < 1 || line > entries.length) return false
+  const old = entries[line - 1]!
+  if (old.text === trimmed) return false
+  // 防止改写后与已有其它条目重复
+  if (entries.some((e, i) => i !== line - 1 && e.text === trimmed)) return false
+  const nextDate = mergeDateSpan([old.date, today()], today())
+  entries[line - 1] = { date: nextDate, text: trimmed }
+  writeScope(scope, entries)
+  curationArchive(scope, [{ entry: { line, date: old.date, text: old.text }, action: 'supersede', reason: '对话实时更新' }])
+  markCurationDirty(scope)
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(EV.MemoryChanged)
+  return true
+}
+
+function reviewSystemPrompt(isMain: boolean, group = false, hasExisting = false): string {
   const lines = [
     `你是群岛的记忆管家,只做一件事:判断一段${group ? '群聊记录' : '对话'}里有没有值得长期记住的内容,以及该记到哪一层。`,
     group
       ? '只记:岛主亲口说的事实、偏好、决定、约定(例如对居民提议的明确拍板"就这么定了,以后周报用中文")。'
-      : '只记:岛主亲口说的事实、偏好、决定、约定(例如"我喜欢清淡的""周报以后用中文")。',
+      : '只记:岛主亲口说的事实、偏好、决定、约定(例如"我喜欢清淡的""周报以后用中文")。若附带了前文对话,仅用于理解本轮的指代(如"就按刚才说的办""改用 B 方案"),只沉淀本轮新达成的事实或决定,不要重复记旧轮已记过的事。',
     '归类口诀——这条换个居民来听,还成立吗?',
     '- 成立(关于岛主这个人:称呼、身份、偏好、习惯、沟通方式、禁忌)→ OWNER,记入岛主档案,全岛共知;',
     '- 不成立(只跟这位居民的分工有关)→ MEM,记入 TA 自己的工作笔记;',
@@ -489,6 +528,9 @@ function reviewSystemPrompt(isMain: boolean, group = false): string {
     'MEM|内容 —— 记入该居民自己的工作笔记',
     'OWNER|内容 —— 记入岛主档案'
   ]
+  if (hasExisting && !group) {
+    lines.push('UPDATE|行号|新内容 —— 岛主本轮明确修改/推翻了已有工作笔记里的某一条(行号必须来自下方清单,直接原地更新)')
+  }
   if (isMain) lines.push('SHARED|内容 —— 全岛都该知道的岛上约定,记入集体记忆')
   return lines.join('\n')
 }
@@ -497,7 +539,7 @@ function reviewSystemPrompt(isMain: boolean, group = false): string {
 // 预算太小会在思考阶段耗尽、正文为空,值得记的复杂回合被静默跳过(2026-10 实测 120 必现),500 留足余量
 const REVIEW_MAX_TOKENS = 500
 
-/** 解析记忆管家的多行输出并落盘;空正文/无法解析时告警,不再静默丢弃 */
+/** 解析记忆管家的多行输出并落盘;空正文/无法解析/超上限/含密钥时告警,不静默越权 */
 function applyReview(bot: Bot, content: string): void {
   const lines = content
     .trim()
@@ -508,21 +550,57 @@ function applyReview(bot: Bot, content: string): void {
     console.warn('[memory] review 正文为空(思考耗尽 token 上限?),本轮跳过')
     return
   }
+  let applied = 0
   for (const line of lines) {
     if (line === 'NONE') continue
+    if (applied >= REVIEW_MAX_OPS) {
+      console.warn('[memory] review 超过单轮操作上限,已忽略余下提案:', line.slice(0, 120))
+      break
+    }
     if (line.startsWith('MEM|')) {
       const text = line.slice('MEM|'.length).trim()
-      if (text) addMemory(bot.id, text)
+      if (!text || containsSecret(text)) {
+        if (text) console.warn('[memory] review 命中敏感凭据红线,已拒收')
+        continue
+      }
+      addMemory(bot.id, text)
+      applied++
     } else if (line.startsWith('OWNER|')) {
       const text = line.slice('OWNER|'.length).trim()
-      if (text) addOwnerObservation(bot.name, text)
+      if (!text || containsSecret(text)) {
+        if (text) console.warn('[memory] review 命中敏感凭据红线,已拒收')
+        continue
+      }
+      addOwnerObservation(bot.name, text)
+      applied++
     } else if (line.startsWith('SHARED|')) {
       if (!bot.isMain) {
         console.warn('[memory] 非主 Bot 输出 SHARED,已忽略:', line.slice(0, 120))
         continue
       }
       const text = line.slice('SHARED|'.length).trim()
-      if (text) addMemory('shared', text)
+      if (!text || containsSecret(text)) {
+        if (text) console.warn('[memory] review 命中敏感凭据红线,已拒收')
+        continue
+      }
+      addMemory('shared', text)
+      applied++
+    } else if (line.startsWith('UPDATE|')) {
+      const rest = line.slice('UPDATE|'.length)
+      const bar = rest.indexOf('|')
+      if (bar <= 0) {
+        console.warn('[memory] review UPDATE 格式无效,已丢弃:', line.slice(0, 120))
+        continue
+      }
+      const lineNo = Number.parseInt(rest.slice(0, bar).trim(), 10)
+      const text = rest.slice(bar + 1).trim()
+      if (!Number.isInteger(lineNo) || lineNo < 1 || !text || containsSecret(text)) {
+        if (text && containsSecret(text)) console.warn('[memory] review UPDATE 命中敏感凭据红线,已拒收')
+        else console.warn('[memory] review UPDATE 参数无效,已丢弃:', line.slice(0, 120))
+        continue
+      }
+      if (updateMemoryLine(bot.id, lineNo, text)) applied++
+      else console.warn('[memory] review UPDATE 行号不存在或未变动,已忽略:', line.slice(0, 120))
     } else {
       console.warn('[memory] review 输出无法解析,已丢弃:', line.slice(0, 120))
     }
@@ -555,19 +633,55 @@ async function runReview(bot: Bot, systemPrompt: string, userContent: string, la
 // 防并发小调用对同一份记忆行集互相覆盖(竞态最坏丢一条观察,串行后彻底不存在)
 const reviewChains = new Map<string, Promise<void>>()
 
-/** 每轮 DM 结束后的被动整理(6.2):独立小模型调用,不依赖 Bot 自觉 */
-export function reviewTurn(bot: Bot, userText: string, assistantText: string): Promise<void> {
+/** 组装 DM reviewTurn 的用户输入:前文 2 轮语境(指代消解) + 本轮对话 + 当前最近工作笔记(供 UPDATE) */
+function buildDmReviewUserContent(
+  bot: Bot,
+  userText: string,
+  assistantText: string,
+  recentContext: ReviewTurnMessage[],
+  existing: MemoryEntry[]
+): string {
+  const sections: string[] = []
+  const prior = recentContext.slice(-4)
+  if (prior.length > 0) {
+    const lines = prior.map(
+      (m) => `${m.role === 'user' ? '岛主' : bot.name}: ${m.content.slice(0, REVIEW_CONTEXT_CLIP)}`
+    )
+    sections.push(`【前文对话(仅用于理解本轮指代,勿重复记录旧轮内容)】\n${lines.join('\n')}`)
+  }
+  sections.push(
+    `【本轮 · 岛主说】\n${userText.slice(0, 1500)}\n\n【本轮 · ${bot.name} 回答(仅供参考,一般不记)】\n${assistantText.slice(0, 800)}`
+  )
+  if (existing.length > 0) {
+    const shown = existing.slice(-REVIEW_EXISTING_WINDOW)
+    sections.push(
+      `【当前已有的工作笔记(行号仅用于 UPDATE 原地更新)】\n${shown
+        .map((e) => `${e.line}. [${e.date}] ${e.text}`)
+        .join('\n')}`
+    )
+  }
+  return sections.join('\n\n')
+}
+
+/** 每轮 DM 结束后的被动整理(6.2 + P1-4):独立小模型调用,带最近 2~3 轮语境与当前工作笔记(支持 UPDATE) */
+export function reviewTurn(
+  bot: Bot,
+  userText: string,
+  assistantText: string,
+  recentContext: ReviewTurnMessage[] = []
+): Promise<void> {
   const prev = reviewChains.get(bot.id) ?? Promise.resolve()
   // runReview 内部已 try/catch 不外抛,这里再兜一层防链上意外断裂
   const next = prev
-    .then(() =>
-      runReview(
+    .then(() => {
+      const existing = toApi(readScope(bot.id))
+      return runReview(
         bot,
-        reviewSystemPrompt(bot.isMain),
-        `【岛主说】\n${userText.slice(0, 1500)}\n\n【${bot.name} 回答(仅供参考,一般不记)】\n${assistantText.slice(0, 800)}`,
+        reviewSystemPrompt(bot.isMain, false, existing.length > 0),
+        buildDmReviewUserContent(bot, userText, assistantText, recentContext, existing),
         'DM'
       )
-    )
+    })
     .catch(() => undefined)
   reviewChains.set(bot.id, next)
   // 链尾自清:该居民没有排队的整理时移掉 Map 条目,不积常驻内存

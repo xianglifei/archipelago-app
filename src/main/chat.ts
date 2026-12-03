@@ -1327,9 +1327,14 @@ async function runTurnInner(bot: Bot, opts: TurnOptions): Promise<{ ok: boolean;
       notifyIfBlurred(sender!, bot.name, result.text.trim().slice(0, 60))
     }
     // 记忆被动整理(仅与岛主的回合)与上下文压缩,都在回合后异步进行;
-    // 任务会话回合照常沉淀记忆(P4:同一个居民,任务经历单聊里也记得——memory 内按居民串行化防并发互踩)
+    // 任务会话回合照常沉淀记忆(P4:同一个居民,任务经历单聊里也记得——memory 内按居民串行化防并发互踩);
+    // P1-4:附带前 2 轮普通对话供指代消解(去掉刚落库的本轮问答 2 条)
     if (!opts.silent && opts.userText) {
-      void reviewTurn(bot, opts.userText, result.text).catch(() => undefined)
+      const priorTurns = listMessages(session.id)
+        .filter((m) => m.kind === 'chat')
+        .slice(-6, -2)
+        .map((m) => ({ role: m.role, content: m.content }))
+      void reviewTurn(bot, opts.userText, result.text, priorTurns).catch(() => undefined)
       if (opts.thread) {
         void tryGenerateTaskThreadTitle(opts.thread.threadId, opts.userText, result.text).catch(() => undefined)
       }
