@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  AppWindow,
   BellRing,
   ClipboardList,
   BookMarked,
@@ -739,6 +740,7 @@ const SKILL_ICONS: Record<ToolId, LucideIcon> = {
   search_files: TextSearch,
   write_file: FilePlus2,
   edit_file: FilePenLine,
+  present_artifact: AppWindow,
   run_command: SquareTerminal,
   send_letter: Mail,
   read_mailbox: Inbox,

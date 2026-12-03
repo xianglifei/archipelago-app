@@ -101,6 +101,7 @@ export const zh = {
     tool: {
       write: '写入 {{file}}',
       edit: '编辑 {{file}}',
+      presentArtifact: '呈递作品「{{title}}」',
       run: '执行 {{cmd}}',
       search: '搜索「{{q}}」',
       fetch: '读网页 {{url}}',
@@ -122,6 +123,7 @@ export const zh = {
       noResults: '无结果',
       failed: '失败',
       registered: '已登记',
+      presented: '已呈递',
       updated: '已改',
       canceled: '已取消',
       notDone: '未成'
@@ -225,7 +227,57 @@ export const zh = {
     newVersion: '有新版本'
   },
   markdown: {
-    text: '文本'
+    text: '文本',
+    preview: '预览'
+  },
+  // 内置 Artifact 独立预览窗口(2026-12-03 拍板:与 md-reader / img-viewer 永久独立)
+  artifact: {
+    windowTitle: '作品预览',
+    inlineTitle: '代码预览',
+    cardOpen: '打开预览',
+    empty: '在对话中点击成品卡片或代码块「预览」按钮即可在此查看。',
+    loading: '正在加载作品…',
+    rendering: '正在渲染…',
+    retry: '重试',
+    refresh: '重新加载',
+    reloaded: '已更新',
+    reveal: '在文件夹中显示',
+    openExternal: '在浏览器中打开',
+    pin: '窗口置顶',
+    unpin: '取消置顶',
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    zoomReset: '重置缩放',
+    exportPng: '导出 PNG 图片',
+    exportSvg: '导出 SVG 矢量图',
+    exported: '已导出',
+    exportFailed: '导出失败',
+    mermaidErr: 'Mermaid 图表语法解析失败',
+    viewSource: '查看源码',
+    runtimeErrPrefix: '页面运行报错',
+    copyError: '复制报错',
+    kind: {
+      html: 'HTML 交互页',
+      svg: 'SVG 图形',
+      mermaid: 'Mermaid 图表'
+    },
+    tab: {
+      preview: '预览',
+      source: '源码'
+    },
+    viewport: {
+      desktop: '桌面视口',
+      mobile: '手机视口 (390px)'
+    },
+    err: {
+      notFound: '文件已不存在或已被移动。',
+      noAccess: '没有权限读取该文件。',
+      tooLarge: '文件超过 2 MB 预览上限。',
+      binary: '这是一个二进制文件，无法作为作品预览。',
+      unsupported: '不支持该文件格式，仅支持 HTML / SVG / Mermaid。',
+      readError: '读取文件时出错。',
+      badPath: '无效的文件路径。'
+    }
   },
   // 内置 Markdown 阅读器(2026-11-06 只读拍板):独立窗口,正文复用聊天渲染管线
   mdreader: {

@@ -101,6 +101,7 @@ export const en: typeof zh = {
     tool: {
       write: 'Wrote {{file}}',
       edit: 'Edited {{file}}',
+      presentArtifact: 'Presented “{{title}}”',
       run: 'Ran {{cmd}}',
       search: 'Searched “{{q}}”',
       fetch: 'Fetched {{url}}',
@@ -122,6 +123,7 @@ export const en: typeof zh = {
       noResults: 'no hits',
       failed: 'failed',
       registered: 'logged',
+      presented: 'presented',
       updated: 'updated',
       canceled: 'canceled',
       notDone: 'not done'
@@ -225,7 +227,57 @@ export const en: typeof zh = {
     newVersion: 'New version available'
   },
   markdown: {
-    text: 'text'
+    text: 'text',
+    preview: 'Preview'
+  },
+  // Standalone Artifact preview window (2026-12-03, separate from md-reader & img-viewer)
+  artifact: {
+    windowTitle: 'Artifact Preview',
+    inlineTitle: 'Code Preview',
+    cardOpen: 'Preview',
+    empty: 'Click an artifact card or a code block Preview button in chat to view it here.',
+    loading: 'Loading artifact…',
+    rendering: 'Rendering…',
+    retry: 'Retry',
+    refresh: 'Reload',
+    reloaded: 'Updated',
+    reveal: 'Show in Folder',
+    openExternal: 'Open in Browser',
+    pin: 'Keep on Top',
+    unpin: 'Unpin Window',
+    zoomIn: 'Zoom In',
+    zoomOut: 'Zoom Out',
+    zoomReset: 'Reset Zoom',
+    exportPng: 'Export PNG',
+    exportSvg: 'Export SVG',
+    exported: 'Exported',
+    exportFailed: 'Export failed',
+    mermaidErr: 'Failed to parse Mermaid diagram',
+    viewSource: 'View Source',
+    runtimeErrPrefix: 'Runtime error',
+    copyError: 'Copy Error',
+    kind: {
+      html: 'HTML Page',
+      svg: 'SVG Graphic',
+      mermaid: 'Mermaid Diagram'
+    },
+    tab: {
+      preview: 'Preview',
+      source: 'Source'
+    },
+    viewport: {
+      desktop: 'Desktop Viewport',
+      mobile: 'Mobile Viewport (390px)'
+    },
+    err: {
+      notFound: 'File was not found or has been moved.',
+      noAccess: 'Permission denied when reading this file.',
+      tooLarge: 'File exceeds the 2 MB preview limit.',
+      binary: 'This is a binary file and cannot be previewed.',
+      unsupported: 'Unsupported format. Only HTML, SVG, and Mermaid are supported.',
+      readError: 'Failed to read the file.',
+      badPath: 'Invalid file path.'
+    }
   },
   // Built-in Markdown reader (2026-11-06, read-only): separate window, body reuses the chat renderer
   mdreader: {

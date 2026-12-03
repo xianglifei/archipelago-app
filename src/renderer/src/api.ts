@@ -18,7 +18,9 @@ import type {
   GroupUserAddedEvent,
   UpdateStateEvent,
   MdReaderLoadEvent,
-  ImgViewerLoadEvent
+  ImgViewerLoadEvent,
+  ArtifactViewerLoadEvent,
+  ArtifactViewerReloadEvent
 } from '@shared/ipc-channels'
 
 export const api = window.archipelago
@@ -155,6 +157,16 @@ export function onMdReaderLoad(cb: (e: MdReaderLoadEvent) => void): () => void {
 /** 查看器窗口加载/切换图片(2026-11-06 图片查看器):payload=ImgViewerLoadEvent */
 export function onImgViewerLoad(cb: (e: ImgViewerLoadEvent) => void): () => void {
   return api.on(EV.ImgViewerLoad, (d) => cb(d as ImgViewerLoadEvent))
+}
+
+/** Artifact 预览窗加载/切换作品(2026-12-03):payload=ArtifactViewerLoadEvent */
+export function onArtifactViewerLoad(cb: (e: ArtifactViewerLoadEvent) => void): () => void {
+  return api.on(EV.ArtifactViewerLoad, (d) => cb(d as ArtifactViewerLoadEvent))
+}
+
+/** Artifact 预览窗热更新通知(2026-12-03):payload=ArtifactViewerReloadEvent */
+export function onArtifactViewerReload(cb: (e: ArtifactViewerReloadEvent) => void): () => void {
+  return api.on(EV.ArtifactViewerReload, (d) => cb(d as ArtifactViewerReloadEvent))
 }
 
 export function onAuthChanged(cb: (e: AuthChangedEvent) => void): () => void {

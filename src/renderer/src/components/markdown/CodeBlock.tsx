@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Eye } from 'lucide-react'
 import { createHighlighter } from 'shiki'
+import { detectArtifactKindFromLang } from '@shared/artifact-core'
+import { api } from '../../api'
 import { StreamingContext } from './Markdown'
 import { copyText } from '../../utils/clipboard'
 import { useTranslation } from '../../i18n'
@@ -103,14 +105,28 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
     setTimeout(() => setCopied(false), 1500)
   }
 
+  const artifactKind = detectArtifactKindFromLang(lang)
+
   return (
     <div className="code-block">
       <div className="code-block-head">
         <span className="code-block-lang">{lang === 'text' ? t('markdown.text') : LANG_LABELS[lang] ?? lang}</span>
-        <button className="code-block-copy" onClick={() => void copy()}>
-          {copied ? <Check size={12} /> : <Copy size={12} />}
-          {copied ? t('common.copied') : t('common.copy')}
-        </button>
+        <div className="code-block-actions">
+          {artifactKind && !streaming && (
+            <button
+              type="button"
+              className="code-block-copy code-block-preview"
+              onClick={() => void api.artifactViewerOpen({ mode: 'inline', kind: artifactKind, code })}
+            >
+              <Eye size={12} />
+              {t('markdown.preview')}
+            </button>
+          )}
+          <button type="button" className="code-block-copy" onClick={() => void copy()}>
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? t('common.copied') : t('common.copy')}
+          </button>
+        </div>
       </div>
       <div className="code-block-body" ref={bodyRef} />
     </div>

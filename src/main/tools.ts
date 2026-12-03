@@ -43,6 +43,8 @@ import {
 import { isWithin, realpathSafe } from './path-fence'
 import { visibleWorkspaceRoot } from './workspace'
 import { createTaskThread, renameTaskThread } from './task-threads'
+import { ARTIFACT_MAX_BYTES, detectArtifactKindFromPath, type ArtifactKind } from '@shared/artifact-core'
+import { notifyArtifactFileChanged, syncOpenArtifactIfPresent } from './artifact-viewer'
 import { sanitizeManualTitle } from '@shared/task-title-core'
 import { parseResidentPatch } from './resident-patch-core'
 import { officialResolve } from './official-catalog'
@@ -59,7 +61,7 @@ import {
   updateSkill,
   type SkillRow
 } from './skills'
-import { editFileTool, findFilesTool, listDirTool, readFileTool, searchFilesTool, writeFileTool } from './fs-tools'
+import { editFileTool, findFilesTool, listDirTool, readFileTool, resolveBotPath, searchFilesTool, writeFileTool } from './fs-tools'
 import { runCommandTool, shellInfo } from './shell'
 import { bindTaskWorkdir, previewBind } from './task-workdir'
 import type { TaskExecBase } from './task-threads'
@@ -671,6 +673,24 @@ const WRITE_FILE: BotToolSpec = {
   }
 }
 
+const PRESENT_ARTIFACT: BotToolSpec = {
+  type: 'function',
+  function: {
+    name: 'present_artifact',
+    description:
+      '把刚写好的可视化/可交互成品文件(.html/.htm、.svg、.mmd/.mermaid)呈递为对话成品卡片,供岛主在独立预览窗打开与实时迭代。普通工程源码、纯文本或 .md 文件不要调用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '成品文件路径(相对工作区或绝对路径),必须已存在且为 .html/.htm/.svg/.mmd/.mermaid' },
+        title: { type: 'string', description: '给岛主看的简短作品标题(如「2026 Q3 销售看板」)' },
+        summary: { type: 'string', description: '可选:一句话说明作品亮点或用法' }
+      },
+      required: ['path', 'title']
+    }
+  }
+}
+
 const EDIT_FILE: BotToolSpec = {
   type: 'function',
   function: {
@@ -778,7 +798,7 @@ export function toolsBundleFor(bot: Bot, depth: number, scene: ToolScene = 'dm',
     INVITE_RESIDENT,
     UPDATE_RESIDENT
   ]
-  tools.push(WRITE_FILE, EDIT_FILE, buildRunCommandSpec())
+  tools.push(WRITE_FILE, EDIT_FILE, PRESENT_ARTIFACT, buildRunCommandSpec())
   tools.push(POST_TO_GROUP)
   // 技能四工具仅 depth 0(与建群/解散同门):深层派工链里不许记卡/改卡/装卸,防嵌套环;
   // 定时任务四工具同门(群聊回合 depth 0 可登记,私信链 >0 不许再派定时任务);
@@ -951,6 +971,10 @@ const CAPABILITY_CATALOG: Record<ToolId, { name: string; desc: string }> = {
   edit_file: {
     name: '编辑文件',
     desc: '精确替换文件里的文本片段;工作区外的修改需要岛主审批。'
+  },
+  present_artifact: {
+    name: '呈递作品',
+    desc: '把 HTML 交互页、SVG 图形或 Mermaid 图表文件呈递为对话成品卡片,供岛主在独立预览窗打开与实时迭代。'
   },
   run_command: {
     name: '执行命令',
@@ -1161,6 +1185,8 @@ export interface ToolDeps {
   /** 行级改动统计出口(回合改动文件卡,2026-11-18):write_file/edit_file 成功落笔时回填增删行数;
    *  拒绝/未执行不回填,调用方据此把 meta.add/del 合进事件行 */
   fileStatsOut?: { add?: number; del?: number }
+  /** present_artifact 成品呈递出口(2026-12-03):校验通过后回填绝对路径/类型/标题/摘要,供事件行渲染成品卡片 */
+  artifactOut?: { path?: string; kind?: ArtifactKind; title?: string; summary?: string }
 }
 
 export async function executeTool(
@@ -1914,9 +1940,53 @@ export async function executeTool(
   // 卡与留痕落任务会话而非漂回居民单聊;执行基点(2026-11-10)随之透传
   if (name === 'write_file' || name === 'edit_file' || name === 'run_command') {
     const scope = { turnId: deps.turnId, threadId: deps.threadId }
-    if (name === 'write_file') return writeFileTool(caller, args, deps.signal, scope, deps.execBase, deps.fileStatsOut)
-    if (name === 'edit_file') return editFileTool(caller, args, deps.signal, scope, deps.execBase, deps.fileStatsOut)
+    if (name === 'write_file') {
+      const res = await writeFileTool(caller, args, deps.signal, scope, deps.execBase, deps.fileStatsOut)
+      if (res.startsWith('已写入') && typeof args.path === 'string' && args.path.trim()) {
+        notifyArtifactFileChanged(resolveBotPath(caller, args.path, deps.execBase?.root))
+      }
+      return res
+    }
+    if (name === 'edit_file') {
+      const res = await editFileTool(caller, args, deps.signal, scope, deps.execBase, deps.fileStatsOut)
+      if (res.startsWith('已替换') && typeof args.path === 'string' && args.path.trim()) {
+        notifyArtifactFileChanged(resolveBotPath(caller, args.path, deps.execBase?.root))
+      }
+      return res
+    }
     return runCommandTool(caller, args, deps.signal, scope, deps.execBase)
+  }
+
+  // ---- 成品呈递(2026-12-03 Artifacts):校验本机文件并出成品卡片;若独立预览窗已开则同步切/刷(P1-A) ----
+  if (name === 'present_artifact') {
+    const rawPath = String(args.path ?? '').trim()
+    const title = String(args.title ?? '').trim()
+    const summary = String(args.summary ?? '').trim() || undefined
+    if (!rawPath) return '缺少参数:path(要呈递的成品文件路径)。'
+    if (!title) return '缺少参数:title(给岛主看的作品标题)。'
+    const resolved = resolveBotPath(caller, rawPath, deps.execBase?.root)
+    const kind = detectArtifactKindFromPath(resolved)
+    if (!kind) {
+      return `不支持的成品格式(${path.extname(resolved) || '无后缀'}):present_artifact 仅支持 .html/.htm、.svg、.mmd/.mermaid 文件。`
+    }
+    let st: fs.Stats
+    try {
+      st = fs.statSync(resolved)
+    } catch {
+      return `文件不存在:${resolved}。请先用 write_file 写出文件再调用 present_artifact。`
+    }
+    if (!st.isFile()) return `目标不是文件:${resolved}。`
+    if (st.size > ARTIFACT_MAX_BYTES) {
+      return `文件过大(${(st.size / 1024 / 1024).toFixed(1)} MB),超出预览上限 2 MB。`
+    }
+    if (deps.artifactOut) {
+      deps.artifactOut.path = resolved
+      deps.artifactOut.kind = kind
+      deps.artifactOut.title = title
+      deps.artifactOut.summary = summary
+    }
+    syncOpenArtifactIfPresent({ path: resolved, title, summary })
+    return `已呈递作品「${title}」(${kind.toUpperCase()}):${resolved}`
   }
 
   // ---- 邮局三工具(2026-10-29):寄信对外说话,半自动档审批卡过目;读信/列通讯录是只读 ----
