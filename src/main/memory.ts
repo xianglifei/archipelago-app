@@ -137,9 +137,10 @@ export function deleteMemory(scope: string, line: number): MemoryState {
 }
 
 export function memoryForPrompt(botId: string): { own: string[]; shared: string[] } {
+  const format = (e: StoredEntry): string => (e.date ? `[${e.date}] ${e.text}` : e.text)
   return {
-    own: readScope(botId).map((e) => e.text),
-    shared: readScope('shared').map((e) => e.text)
+    own: readScope(botId).map(format),
+    shared: readScope('shared').map(format)
   }
 }
 
@@ -358,21 +359,35 @@ export function ownerDeleteObservation(id: string): OwnerProfileState {
   return ownerProfileState()
 }
 
+/** 格式化岛主档案单条注入文案:「近期关注」与近期变更项(30 天内确认或取代过旧条)带上日期 */
+function formatOwnerStatement(stmt: OwnerStatement, recentCutoff: string): string {
+  const isRecentChange = stmt.section === 'attention' || Boolean(stmt.supersedes) || stmt.lastConfirmed >= recentCutoff
+  if (!isRecentChange) return stmt.text
+  const stamp =
+    stmt.firstSeen && stmt.firstSeen !== stmt.lastConfirmed
+      ? `${stmt.firstSeen}~${stmt.lastConfirmed}`
+      : stmt.lastConfirmed || stmt.firstSeen
+  return stamp ? `[${stamp}] ${stmt.text}` : stmt.text
+}
+
 /** 注入上下文的岛主档案段:分节按优先级(禁忌 > 沟通方式 > 身份 > 偏好 > 关系 > 近期)在预算内取 */
 function ownerNote(): string | null {
-  const statements = readProfile().statements.filter((s) => !s.expiresAt || s.expiresAt >= today())
+  const now = today()
+  const recentCutoff = plusDays(now, -ATTENTION_TTL_DAYS)
+  const statements = readProfile().statements.filter((s) => !s.expiresAt || s.expiresAt >= now)
   if (statements.length === 0) return null
   const priority: OwnerSection[] = ['taboo', 'communication', 'identity', 'preference', 'relation', 'attention']
-  const picked: OwnerStatement[] = []
+  const picked: { section: OwnerSection; line: string }[] = []
   let used = 0
   for (const section of priority) {
     const group = statements
       .filter((s) => s.section === section)
       .sort((a, b) => (a.lastConfirmed < b.lastConfirmed ? 1 : -1))
     for (const stmt of group) {
-      if (used + stmt.text.length + SECTION_LABELS[section].length + 6 > OWNER_NOTE_BUDGET) continue
-      picked.push(stmt)
-      used += stmt.text.length + 4
+      const formatted = formatOwnerStatement(stmt, recentCutoff)
+      if (used + formatted.length + SECTION_LABELS[section].length + 6 > OWNER_NOTE_BUDGET) continue
+      picked.push({ section, line: formatted })
+      used += formatted.length + 4
     }
   }
   if (picked.length === 0) return null
@@ -381,10 +396,12 @@ function ownerNote(): string | null {
     const group = picked.filter((s) => s.section === section)
     if (group.length === 0) continue
     lines.push(`${SECTION_LABELS[section]}:`)
-    for (const stmt of group) lines.push(`- ${stmt.text}`)
+    for (const item of group) lines.push(`- ${item.line}`)
   }
   return `[岛主档案 · 全岛居民对岛主的共同了解]\n${lines.join('\n')}`
 }
+
+const TONE_PREFIX_RE = /^(\[[^\]]+\]\s*)?语气:/
 
 /** 注入上下文的记忆段(冻结快照语义:每回合重建,变更下轮生效;岛主档案 → 集体 → 私有,越靠前越少变,保 prompt cache 前缀稳定) */
 export function memoryNote(botId: string): string | null {
@@ -395,11 +412,15 @@ export function memoryNote(botId: string): string | null {
   if (shared.length > 0) {
     parts.push(`[集体记忆 · 岛上的约定与决定]\n${shared.map((t) => `- ${t}`).join('\n')}`)
   }
-  // 语气偏好(0.8 L2):岛主的语气调教单独成节、放在工作笔记之前,长期生效
-  const toneNotes = own.filter((t) => t.startsWith('语气:'))
-  const notes = own.filter((t) => !t.startsWith('语气:'))
+  // 语气偏好(0.8 L2):岛主的语气调教单独成节、放在工作笔记之前,长期生效(保留日期前缀)
+  const toneNotes = own.filter((t) => TONE_PREFIX_RE.test(t))
+  const notes = own.filter((t) => !TONE_PREFIX_RE.test(t))
   if (toneNotes.length > 0) {
-    parts.push(`[语气偏好 · 岛主希望你这样说话]\n${toneNotes.map((t) => `- ${t.slice(3).trim()}`).join('\n')}`)
+    parts.push(
+      `[语气偏好 · 岛主希望你这样说话]\n${toneNotes
+        .map((t) => `- ${t.replace(TONE_PREFIX_RE, (_, datePrefix?: string) => (datePrefix ? `${datePrefix.trim()} ` : '')).trim()}`)
+        .join('\n')}`
+    )
   }
   if (notes.length > 0) {
     parts.push(`[你的记忆 · 你和岛主之间的工作笔记]\n${notes.map((t) => `- ${t}`).join('\n')}`)

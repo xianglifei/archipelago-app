@@ -6,9 +6,8 @@
 // - 群聊路径 buildGroupTurnContext 未导出,以源码契约静态锁「记忆在群转写后、时间行前」。
 // 夹具同 prompt-contract(内存库 + electron 五件套 mock),memory 走真实文件读写。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { rmSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import type { Bot, ChatMessage, OfficialSkillCard, SpaceInfo } from '@shared/types'
 
@@ -48,7 +47,7 @@ vi.mock('../../src/main/official-catalog', () => ({
 }))
 
 import { buildContextMessages } from '../../src/main/steward'
-import { addMemory } from '../../src/main/memory'
+import { addMemory, memoryForPrompt, memoryNote, ownerAddStatement } from '../../src/main/memory'
 import type { SessionRow } from '../../src/main/sessions'
 import type { LlmMessage } from '../../src/main/llm'
 import { SKILLS_DDL } from '../../src/main/skills-core'
@@ -179,6 +178,58 @@ describe('记忆注入位置(批次②)', () => {
   it('无记忆时不注入记忆消息(不产噪音空段)', () => {
     const messages = buildContextMessages(momo, space, [], session(), [chat(1, 'user', '早')])
     expect(messages.some((m) => textOf(m).includes('工作笔记') || textOf(m).includes('集体记忆'))).toBe(false)
+  })
+
+  it('P0-2 时间感:memoryForPrompt/memoryNote 保留日期前缀,ownerNote 为近期关注与近期变更项带日期', () => {
+    const memDir = join(DATA_ROOT, 'memory')
+    mkdirSync(join(memDir, 'owner'), { recursive: true })
+    writeFileSync(join(memDir, `${momo.id}.md`), '- [2026-10-12] 语气:说话直接点\n- [2026-11-02~2026-11-18] 周报改为周五发飞书\n')
+    writeFileSync(join(memDir, 'shared.md'), '- [2026-11-05] 全岛统一使用全角中文标点\n')
+    // 写一份含「陈旧稳定条目 + 近期关注 + 取代变更项」的岛主档案
+    writeFileSync(
+      join(memDir, 'owner', 'profile.json'),
+      JSON.stringify({
+        nextId: 4,
+        statements: [
+          {
+            id: 's1',
+            section: 'identity',
+            text: '岛主是独立开发者',
+            sources: [],
+            firstSeen: '2025-01-10',
+            lastConfirmed: '2025-01-10'
+          },
+          {
+            id: 's2',
+            section: 'preference',
+            text: '岛主已改喝无咖啡因茶',
+            sources: ['o2'],
+            firstSeen: '2025-06-01',
+            lastConfirmed: '2025-06-01',
+            supersedes: 's0'
+          }
+        ],
+        history: []
+      })
+    )
+    ownerAddStatement('attention', '正在冲刺 12 月新版本发布')
+
+    const promptMem = memoryForPrompt(momo.id)
+    expect(promptMem.own).toContain('[2026-10-12] 语气:说话直接点')
+    expect(promptMem.own).toContain('[2026-11-02~2026-11-18] 周报改为周五发飞书')
+    expect(promptMem.shared).toContain('[2026-11-05] 全岛统一使用全角中文标点')
+
+    const note = memoryNote(momo.id) ?? ''
+    expect(note).toContain('- [2026-10-12] 说话直接点')
+    expect(note).toContain('- [2026-11-02~2026-11-18] 周报改为周五发飞书')
+    expect(note).toContain('- [2026-11-05] 全岛统一使用全角中文标点')
+    // 近期关注带日期
+    expect(note).toMatch(/- \[\d{4}-\d{2}-\d{2}\] 正在冲刺 12 月新版本发布/)
+    // 取代过旧条的变更项带日期
+    expect(note).toContain('- [2025-06-01] 岛主已改喝无咖啡因茶')
+    // 久远且未变更的稳定身份不强加日期噪音
+    expect(note).toContain('- 岛主是独立开发者')
+    expect(note).not.toContain('[2025-01-10] 岛主是独立开发者')
   })
 })
 

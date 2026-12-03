@@ -24,7 +24,7 @@ export interface CurationArchive {
 }
 
 export interface CurationOutcome {
-  /** 整理后的条目集(merge 结果落在首行位置,supersede 原位替换,日期都记 today) */
+  /** 整理后的条目集(merge 结果落在首行位置并保留合并日期区间,supersede 原位替换并保留原事件日期) */
   entries: MemoryEntry[]
   /** 受影响行数(merge 计入其全部行) */
   changed: number
@@ -32,6 +32,24 @@ export interface CurationOutcome {
   archives: CurationArchive[]
   /** 校验不过被丢弃的原始提案行(只进观测,不落记忆) */
   invalid: string[]
+}
+
+/**
+ * 合并多条记忆的日期(支持单日 YYYY-MM-DD 与既有区间 YYYY-MM-DD~YYYY-MM-DD):
+ * 保留原始最早~最晚事件日期区间,同日返回单日,不覆写为整理当天。
+ */
+export function mergeDateSpan(dates: string[], fallback: string): string {
+  const points: string[] = []
+  for (const d of dates) {
+    for (const part of d.split('~')) {
+      const trimmed = part.trim()
+      if (trimmed) points.push(trimmed)
+    }
+  }
+  if (points.length === 0) return fallback
+  const min = points.reduce((a, b) => (a < b ? a : b))
+  const max = points.reduce((a, b) => (a > b ? a : b))
+  return min === max ? min : `${min}~${max}`
 }
 
 /** 本地日期键 YYYY-MM-DD(触发判定的「今天」与整理条目的落行日期共用) */
@@ -103,7 +121,7 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
   const byLine = new Map(entries.map((e) => [e.line, e]))
   const taken = new Set<number>() // 已被某提案引用的行
   const kept = new Set(entries.map((e) => e.line)) // 幸存行(初始全保留,提案逐步移除)
-  const mergedInto = new Map<number, string>() // 行 → 并入后的新文本(merge 首行 / supersede 该行)
+  const mergedInto = new Map<number, { text: string; date: string }>() // 行 → 并入后的新文本与保留日期
   const archives: CurationArchive[] = []
   const invalid: string[] = []
   let changed = 0
@@ -113,7 +131,7 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
     const excluded = new Set(excludeLines)
     for (const line of kept) {
       if (excluded.has(line)) continue
-      const cur = mergedInto.get(line) ?? byLine.get(line)!.text
+      const cur = mergedInto.get(line)?.text ?? byLine.get(line)!.text
       if (cur === text) return true
     }
     return false
@@ -140,11 +158,15 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
         invalid.push(describe(p))
         continue
       }
+      const mergedDate = mergeDateSpan(
+        affectLines.map((n) => byLine.get(n)!.date),
+        today
+      )
       affectLines.forEach((n, i) => {
         taken.add(n)
-        // 首行留在原位承载合并文本,其余行移除
+        // 首行留在原位承载合并文本与原始日期区间,其余行移除
         if (i > 0) kept.delete(n)
-        else mergedInto.set(n, text)
+        else mergedInto.set(n, { text, date: mergedDate })
         archives.push({ entry: byLine.get(n)!, action: 'merge' })
       })
       changed += affectLines.length
@@ -155,7 +177,8 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
         continue
       }
       taken.add(p.line)
-      mergedInto.set(p.line, text) // 原位替换,行保留
+      const origDate = byLine.get(p.line)!.date || today
+      mergedInto.set(p.line, { text, date: origDate }) // 原位替换,保留原事件日期
       archives.push({ entry: byLine.get(p.line)!, action: 'supersede' })
       changed += 1
     } else {
@@ -170,8 +193,8 @@ export function planCuration(entries: MemoryEntry[], proposals: CurationProposal
   let nextLine = 1
   for (const e of entries) {
     if (!kept.has(e.line)) continue
-    const text = mergedInto.get(e.line)
-    out.push(text ? { line: nextLine++, date: today, text } : { line: nextLine++, date: e.date, text: e.text })
+    const next = mergedInto.get(e.line)
+    out.push(next ? { line: nextLine++, date: next.date, text: next.text } : { line: nextLine++, date: e.date, text: e.text })
   }
   return { entries: out, changed, archives, invalid }
 }

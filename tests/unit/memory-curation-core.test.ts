@@ -47,14 +47,33 @@ describe('parseCuration:行协议解析', () => {
 })
 
 describe('planCuration:提案校验与整理规划', () => {
-  it('merge 并入首行位置、其余行移除,日期记 today', () => {
+  it('merge 并入首行位置、其余行移除,保留原事件日期区间而非覆写 today', () => {
     const es = entries(['甲条', '乙条', '丙条'])
     const out = planCuration(es, [{ kind: 'merge', lines: [1, 2], text: '甲乙合并' }], TODAY)
-    expect(out.entries).toEqual([{ line: 1, date: TODAY, text: '甲乙合并' }, { line: 2, date: es[2]!.date, text: '丙条' }])
+    expect(out.entries).toEqual([
+      { line: 1, date: '2026-11-01~2026-11-02', text: '甲乙合并' },
+      { line: 2, date: es[2]!.date, text: '丙条' }
+    ])
     expect(out.changed).toBe(2)
     expect(out.archives.map((a) => a.action)).toEqual(['merge', 'merge'])
   })
-  it('supersede 原位替换;reject 移除并归档带理由;未提桧行原样保留', () => {
+  it('merge 同日条目保留单日,合并既有区间自动展平为最早~最晚', () => {
+    const sameDay: MemoryEntry[] = [
+      { line: 1, date: '2026-11-05', text: '甲' },
+      { line: 2, date: '2026-11-05', text: '乙' }
+    ]
+    expect(planCuration(sameDay, [{ kind: 'merge', lines: [1, 2], text: '甲乙' }], TODAY).entries[0]!.date).toBe(
+      '2026-11-05'
+    )
+    const spanned: MemoryEntry[] = [
+      { line: 1, date: '2026-11-02~2026-11-10', text: '旧段' },
+      { line: 2, date: '2026-11-18', text: '新条' }
+    ]
+    expect(planCuration(spanned, [{ kind: 'merge', lines: [1, 2], text: '全段' }], TODAY).entries[0]!.date).toBe(
+      '2026-11-02~2026-11-18'
+    )
+  })
+  it('supersede 原位替换并保留原事件日期;reject 移除并归档带理由;未提案行原样保留', () => {
     const es = entries(['旧表述', '保留条', '记错条'])
     const out = planCuration(
       es,
@@ -65,7 +84,7 @@ describe('planCuration:提案校验与整理规划', () => {
       TODAY
     )
     expect(out.entries).toEqual([
-      { line: 1, date: TODAY, text: '新表述' },
+      { line: 1, date: es[0]!.date, text: '新表述' },
       { line: 2, date: es[1]!.date, text: '保留条' }
     ])
     expect(out.changed).toBe(2)
