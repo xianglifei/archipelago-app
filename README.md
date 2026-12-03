@@ -92,7 +92,7 @@ npm run dist
 | `tests/` | Vitest 单元与集成测试 |
 | `docs/` | 官方文档站（[docs.qundao.app](https://docs.qundao.app)，fumadocs 静态导出） |
 | `docs/readme/` | README 配图与生成方式 |
-| `website/` | 官网静态站（日光海岸四页：首页、定价、新功能、下载页 + Cloudflare Workers 部署配置） |
+| `website/` | 官网静态站（日光海岸四页：首页、新功能、定价、下载页 + Cloudflare Workers 部署配置） |
 | `scripts/` | 发版、官网、素材等工程脚本 |
 
 ## 下载与反馈

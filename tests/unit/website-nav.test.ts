@@ -34,9 +34,9 @@ function navItems(nav: string): NavItem[] {
 }
 
 describe('官网 header 导航:文档入口(静态契约)', () => {
-  it.each(PAGES)('%s 的导航顺序是 首页 → 定价 → 新功能 → 文档 → 开源仓库 → 下载', (file) => {
+  it.each(PAGES)('%s 的导航顺序是 首页 → 新功能 → 定价 → 文档 → 开源仓库 → 下载', (file) => {
     const labels = navItems(pageNav(file)).map((i) => i.label)
-    expect(labels).toEqual(['首页', '定价', '新功能', '文档', '开源仓库', '下载'])
+    expect(labels).toEqual(['首页', '新功能', '定价', '文档', '开源仓库', '下载'])
   })
 
   it.each(PAGES)('%s 的「定价」指向 pricing.html', (file) => {
@@ -49,10 +49,11 @@ describe('官网 header 导航:文档入口(静态契约)', () => {
     expect(doc?.href).toBe('https://docs.qundao.app/docs')
   })
 
-  it.each(PAGES)('%s 的「文档」紧跟「新功能」,「开源仓库」夹在「文档」和「下载」之间', (file) => {
+  it.each(PAGES)('%s 的「定价」紧跟「新功能」,「文档」紧跟「定价」,「开源仓库」夹在「文档」和「下载」之间', (file) => {
     const items = navItems(pageNav(file))
     const labels = items.map((i) => i.label)
-    expect(labels.indexOf('文档')).toBe(labels.indexOf('新功能') + 1)
+    expect(labels.indexOf('定价')).toBe(labels.indexOf('新功能') + 1)
+    expect(labels.indexOf('文档')).toBe(labels.indexOf('定价') + 1)
     expect(labels.indexOf('开源仓库')).toBe(labels.indexOf('文档') + 1)
     expect(labels.indexOf('开源仓库')).toBe(labels.indexOf('下载') - 1)
     expect(items.find((i) => i.label === '开源仓库')?.href).toBe('https://github.com/xianglifei/archipelago-app')
