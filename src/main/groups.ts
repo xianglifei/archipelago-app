@@ -53,6 +53,7 @@ import {
   toolsTokensFor
 } from './steward'
 import { getDb, nowIso } from './store'
+import { indexGroupMessageFts } from './chat-search-core'
 import { getSpace } from './space'
 import { toolsBundleFor } from './tools'
 
@@ -281,9 +282,11 @@ export function insertGroupMessage(
       attachments && attachments.length > 0 ? JSON.stringify(attachments) : null,
       meta ? JSON.stringify(meta) : null
     )
+  const insertedId = Number(info.lastInsertRowid)
+  indexGroupMessageFts(db, insertedId, content)
   const row = db
     .prepare('SELECT * FROM group_messages WHERE id = ?')
-    .get(Number(info.lastInsertRowid)) as GroupMessageRow
+    .get(insertedId) as GroupMessageRow
   return toMessage(row, botLookups())
 }
 

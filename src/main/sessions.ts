@@ -11,6 +11,7 @@ import type {
 } from '@shared/types'
 import { EV } from '@shared/ipc-channels'
 import { getDb, nowIso } from './store'
+import { indexMessageFts } from './chat-search-core'
 import { getBot, listBots } from './bots'
 import { parseAttachments } from '@shared/attachments-core'
 import { sanitizeQuotes } from '@shared/quote-core'
@@ -225,8 +226,12 @@ export function insertMessage(
       turnId ?? null,
       attachments && attachments.length > 0 ? JSON.stringify(attachments) : null
     )
+  const insertedId = Number(info.lastInsertRowid)
+  if (kind === 'chat' || kind === 'relation') {
+    indexMessageFts(db, insertedId, content)
+  }
   db.prepare('UPDATE sessions SET updated_at = ? WHERE id = ?').run(nowIso(), sessionId)
-  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow
+  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(insertedId) as MessageRow
   // 私信事件行 / 审批卡 / 工具事件行落库即通知对应窗口静默刷新
   if (kind !== 'chat') syncSession(sessionId)
   return messageFromRow(row)

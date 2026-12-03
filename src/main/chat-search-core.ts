@@ -1,0 +1,373 @@
+// 对话全文检索核(P0-1):零依赖中文预分词(Intl.Segmenter) + FTS5/LIKE 混合查询 + 邻近上下文组装。
+// 纯函数与 SQLite 底座集中于此,供 store.ts(迁移与回填)、sessions.ts/groups.ts(写入同步)、
+// tools.ts(read_own_chat) 与集成/单测共用,消除 FTS5 unicode61 默认分词器导致中文短词 0 命中的缺陷。
+
+import type Database from 'better-sqlite3'
+
+const zhSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' })
+
+/** 单条命中/邻近消息的正文截断上限(字符) */
+export const CHAT_SEARCH_CLIP = 450
+/** 每条命中前后各附带的邻近消息条数 */
+export const CHAT_SEARCH_NEIGHBORS = 1
+/** 存量迁移标记:升级为预分词 FTS5 + 群聊 FTS5 索引 */
+export const CHAT_FTS_V2_KEY = 'fts.v2.segmented'
+
+const CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+
+/**
+ * 用 Node 内置 Intl.Segmenter 对文本做预分词,以空格拼接词元供 FTS5 索引。
+ * 保留英文/数字/中文词元,过滤纯空白与标点;零外部依赖。
+ */
+export function segmentForFts(text: string): string {
+  const tokens: string[] = []
+  for (const seg of zhSegmenter.segment(text)) {
+    if (!seg.isWordLike) continue
+    const w = seg.segment.trim().toLowerCase()
+    if (w) tokens.push(w)
+  }
+  return tokens.join(' ')
+}
+
+/**
+ * 将用户/模型传入的搜索词拆成 AND 语义的词元列表。
+ * 先按空白切分,再对每个片段走 Intl.Segmenter 去标点并分词,去重保序。
+ */
+export function tokenizeQuery(query: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of query.trim().split(/\s+/)) {
+    if (!part) continue
+    for (const seg of zhSegmenter.segment(part)) {
+      if (!seg.isWordLike) continue
+      const w = seg.segment.trim().toLowerCase()
+      if (w && !seen.has(w)) {
+        seen.add(w)
+        out.push(w)
+      }
+    }
+  }
+  return out
+}
+
+/** 是否包含 2 字及以下中文词(此类短词可能被分词器粘进更长词中,需 LIKE 兜底) */
+export function hasShortCjkToken(tokens: string[]): boolean {
+  return tokens.some((t) => CJK_RE.test(t) && [...t].length <= 2)
+}
+
+/** 构造 FTS5 多词 AND 查询表达式(每个词用双引号转义防 FTS 语法字符注入,词间 AND 连接) */
+export function buildFtsAndQuery(tokens: string[]): string {
+  return tokens.map((t) => `"${t.replace(/"/g, '')}"`).join(' AND ')
+}
+
+/** 转义 SQLite LIKE 特殊通配符(配合 ESCAPE '\') */
+function escapeLike(term: string): string {
+  return term.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+}
+
+/**
+ * 建表/迁移 + 存量回填:
+ * - 拆除旧版外部内容表 messages_fts 与三触发器(旧表无预分词,中文短词 0 命中);
+ * - 建立新版独立 FTS5 表 messages_fts(segmented, raw UNINDEXED) 与 group_messages_fts(segmented, raw UNINDEXED);
+ * - 保留 AFTER DELETE 触发器保证删行同步;
+ * - 全量回填既有 messages / group_messages 存量数据。
+ */
+export function migrateChatFts(database: Database.Database): void {
+  const ready = database.prepare('SELECT value FROM meta WHERE key = ?').get(CHAT_FTS_V2_KEY) as
+    | { value: string }
+    | undefined
+  if (ready) return
+
+  database.exec(`
+    DROP TRIGGER IF EXISTS messages_fts_ai;
+    DROP TRIGGER IF EXISTS messages_fts_ad;
+    DROP TRIGGER IF EXISTS messages_fts_au;
+    DROP TABLE IF EXISTS messages_fts;
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(segmented, raw UNINDEXED);
+    CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
+      DELETE FROM messages_fts WHERE rowid = old.id;
+    END;
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS group_messages_fts USING fts5(segmented, raw UNINDEXED);
+    CREATE TRIGGER IF NOT EXISTS group_messages_fts_ad AFTER DELETE ON group_messages BEGIN
+      DELETE FROM group_messages_fts WHERE rowid = old.id;
+    END;
+  `)
+
+  const backfill = database.transaction(() => {
+    const insMsg = database.prepare('INSERT OR REPLACE INTO messages_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
+    const msgs = database.prepare("SELECT id, content FROM messages WHERE content != ''").all() as {
+      id: number
+      content: string
+    }[]
+    for (const m of msgs) {
+      insMsg.run(m.id, segmentForFts(m.content), m.content)
+    }
+
+    const insGrp = database.prepare('INSERT OR REPLACE INTO group_messages_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
+    const gmsgs = database.prepare("SELECT id, content FROM group_messages WHERE content != ''").all() as {
+      id: number
+      content: string
+    }[]
+    for (const g of gmsgs) {
+      insGrp.run(g.id, segmentForFts(g.content), g.content)
+    }
+
+    database
+      .prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')
+      .run(CHAT_FTS_V2_KEY, JSON.stringify('1'))
+  })
+  backfill()
+}
+
+/** 单聊/任务消息写入后同步更新 FTS5 索引 */
+export function indexMessageFts(database: Database.Database, id: number, content: string): void {
+  if (!content) return
+  try {
+    database
+      .prepare('INSERT OR REPLACE INTO messages_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
+      .run(id, segmentForFts(content), content)
+  } catch {
+    // 部分单测内存库未建 FTS 表,静默跳过不影响消息落库
+  }
+}
+
+/** 群聊消息写入后同步更新 FTS5 索引 */
+export function indexGroupMessageFts(database: Database.Database, id: number, content: string): void {
+  if (!content) return
+  try {
+    database
+      .prepare('INSERT OR REPLACE INTO group_messages_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
+      .run(id, segmentForFts(content), content)
+  } catch {
+    // 部分单测内存库未建 FTS 表,静默跳过不影响群消息落库
+  }
+}
+
+interface DmHitRow {
+  id: number
+  session_id: string
+  role: string
+  content: string
+  created_at: string
+  session_kind: string
+  task_title: string | null
+  rank: number
+}
+
+interface GroupHitRow {
+  id: number
+  group_id: string
+  sender_type: string
+  bot_id: string | null
+  content: string
+  created_at: string
+  group_name: string
+  rank: number
+}
+
+interface DmNeighborRow {
+  id: number
+  role: string
+  content: string
+  created_at: string
+}
+
+interface GroupNeighborRow {
+  id: number
+  sender_type: string
+  bot_id: string | null
+  content: string
+  created_at: string
+}
+
+function clipText(text: string): string {
+  return text.length > CHAT_SEARCH_CLIP ? `${text.slice(0, CHAT_SEARCH_CLIP)}…` : text
+}
+
+function fmtStamp(iso: string): string {
+  return iso.slice(0, 16).replace('T', ' ')
+}
+
+/**
+ * 检索居民过往对话原文(单聊 + 任务会话 + 参与过的群聊):
+ * - 主通道:预分词 FTS5 多词 AND 查询;
+ * - 兜底通道:当查询含 ≤2 字中文词或 FTS 结果不足时,按多词 AND 走 LIKE 补召回;
+ * - 每条命中附带前后各 1 条邻近消息作为上下文,单条截断 450 字。
+ */
+export function searchOwnChat(
+  database: Database.Database,
+  callerId: string,
+  rawQuery: string,
+  limit: number,
+  botNameOf: (botId: string) => string
+): string {
+  const query = rawQuery.trim()
+  if (!query) return '缺少参数:query(搜索关键词)。'
+  const tokens = tokenizeQuery(query)
+  if (tokens.length === 0) return '关键词无效。'
+
+  const ftsQuery = buildFtsAndQuery(tokens)
+  const needLike = hasShortCjkToken(tokens)
+
+  // ---- 1. 单聊 & 任务会话检索 ----
+  const dmById = new Map<number, DmHitRow>()
+  try {
+    const ftsRows = database
+      .prepare(
+        `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, bm25(messages_fts) AS rank
+         FROM messages_fts
+         JOIN messages m ON m.id = messages_fts.rowid
+         JOIN sessions s ON s.id = m.session_id
+         LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
+         WHERE messages_fts MATCH ? AND m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
+           AND m.kind IN ('chat', 'relation')
+         ORDER BY rank LIMIT ?`
+      )
+      .all(ftsQuery, callerId, limit) as DmHitRow[]
+    for (const r of ftsRows) dmById.set(r.id, r)
+  } catch {
+    // FTS 查询异常时退回 LIKE 通道
+  }
+
+  if (needLike || dmById.size < limit) {
+    const likeConds = tokens.map(() => "m.content LIKE ? ESCAPE '\\'").join(' AND ')
+    const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
+    const likeRows = database
+      .prepare(
+        `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
+         FROM messages m
+         JOIN sessions s ON s.id = m.session_id
+         LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
+         WHERE m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
+           AND m.kind IN ('chat', 'relation')
+           AND ${likeConds}
+         ORDER BY m.id DESC LIMIT ?`
+      )
+      .all(callerId, ...likeParams, limit) as DmHitRow[]
+    for (const r of likeRows) {
+      if (!dmById.has(r.id)) dmById.set(r.id, r)
+    }
+  }
+
+  // ---- 2. 参与过的群聊检索 ----
+  const groupById = new Map<number, GroupHitRow>()
+  try {
+    const ftsGroupRows = database
+      .prepare(
+        `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, bm25(group_messages_fts) AS rank
+         FROM group_messages_fts
+         JOIN group_messages gm ON gm.id = group_messages_fts.rowid
+         JOIN groups g ON g.id = gm.group_id
+         JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
+         WHERE group_messages_fts MATCH ? AND g.deleted_at IS NULL
+         ORDER BY rank LIMIT ?`
+      )
+      .all(callerId, ftsQuery, limit) as GroupHitRow[]
+    for (const r of ftsGroupRows) groupById.set(r.id, r)
+  } catch {
+    // 群聊表或 FTS 缺失时跳过
+  }
+
+  if (needLike || groupById.size < limit) {
+    try {
+      const likeConds = tokens.map(() => "gm.content LIKE ? ESCAPE '\\'").join(' AND ')
+      const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
+      const likeGroupRows = database
+        .prepare(
+          `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, 0 AS rank
+           FROM group_messages gm
+           JOIN groups g ON g.id = gm.group_id
+           JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
+           WHERE g.deleted_at IS NULL AND ${likeConds}
+           ORDER BY gm.id DESC LIMIT ?`
+        )
+        .all(callerId, ...likeParams, limit) as GroupHitRow[]
+      for (const r of likeGroupRows) {
+        if (!groupById.has(r.id)) groupById.set(r.id, r)
+      }
+    } catch {
+      // 群聊表不存在时忽略
+    }
+  }
+
+  // ---- 3. 合并排序并截断至 limit ----
+  type UnifiedHit =
+    | { kind: 'dm'; createdAt: string; rank: number; row: DmHitRow }
+    | { kind: 'group'; createdAt: string; rank: number; row: GroupHitRow }
+
+  const unified: UnifiedHit[] = [
+    ...[...dmById.values()].map((row) => ({ kind: 'dm' as const, createdAt: row.created_at, rank: row.rank, row })),
+    ...[...groupById.values()].map((row) => ({ kind: 'group' as const, createdAt: row.created_at, rank: row.rank, row }))
+  ]
+  if (unified.length === 0) return '没找到相关记录,可以换一组关键词再试。'
+
+  // FTS 命中(rank < 0)按相关度优先,同档按时间倒序
+  unified.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0
+  })
+  const picked = unified.slice(0, limit)
+
+  // ---- 4. 为每条命中附带前后邻近上下文 ----
+  const blocks: string[] = []
+  const prevDmStmt = database.prepare(
+    `SELECT id, role, content, created_at FROM messages
+     WHERE session_id = ? AND id < ? AND kind IN ('chat', 'relation')
+     ORDER BY id DESC LIMIT ?`
+  )
+  const nextDmStmt = database.prepare(
+    `SELECT id, role, content, created_at FROM messages
+     WHERE session_id = ? AND id > ? AND kind IN ('chat', 'relation')
+     ORDER BY id ASC LIMIT ?`
+  )
+  const prevGroupStmt = database.prepare(
+    `SELECT id, sender_type, bot_id, content, created_at FROM group_messages
+     WHERE group_id = ? AND id < ?
+     ORDER BY id DESC LIMIT ?`
+  )
+  const nextGroupStmt = database.prepare(
+    `SELECT id, sender_type, bot_id, content, created_at FROM group_messages
+     WHERE group_id = ? AND id > ?
+     ORDER BY id ASC LIMIT ?`
+  )
+
+  const groupSpeaker = (senderType: string, botId: string | null): string => {
+    if (senderType === 'user') return '岛主'
+    if (botId === callerId) return '你'
+    return (botId && botNameOf(botId)) || '居民'
+  }
+
+  for (const hit of picked) {
+    const lines: string[] = []
+    if (hit.kind === 'dm') {
+      const r = hit.row
+      const source = r.session_kind === 'task' ? `任务「${r.task_title || '新任务'}」` : '单聊'
+      const prevs = (prevDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]).reverse()
+      const nexts = nextDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]
+      for (const p of prevs) {
+        lines.push(`  [上文 #${p.id} · ${fmtStamp(p.created_at)} · ${p.role === 'user' ? '岛主' : '你'}] ${clipText(p.content)}`)
+      }
+      lines.push(`[#${r.id} · ${fmtStamp(r.created_at)} · ${r.role === 'user' ? '岛主' : '你'} · ${source}] ${clipText(r.content)}`)
+      for (const n of nexts) {
+        lines.push(`  [下文 #${n.id} · ${fmtStamp(n.created_at)} · ${n.role === 'user' ? '岛主' : '你'}] ${clipText(n.content)}`)
+      }
+    } else {
+      const r = hit.row
+      const source = `群聊「${r.group_name}」`
+      const prevs = (prevGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]).reverse()
+      const nexts = nextGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]
+      for (const p of prevs) {
+        lines.push(`  [上文 #g${p.id} · ${fmtStamp(p.created_at)} · ${groupSpeaker(p.sender_type, p.bot_id)}] ${clipText(p.content)}`)
+      }
+      lines.push(`[#g${r.id} · ${fmtStamp(r.created_at)} · ${groupSpeaker(r.sender_type, r.bot_id)} · ${source}] ${clipText(r.content)}`)
+      for (const n of nexts) {
+        lines.push(`  [下文 #g${n.id} · ${fmtStamp(n.created_at)} · ${groupSpeaker(n.sender_type, n.bot_id)}] ${clipText(n.content)}`)
+      }
+    }
+    blocks.push(lines.join('\n'))
+  }
+
+  return blocks.join('\n---\n')
+}

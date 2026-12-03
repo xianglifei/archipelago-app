@@ -108,6 +108,7 @@ import { chatExport } from '../../src/main/export'
 import { SKILLS_DDL } from '../../src/main/skills-core'
 import { TASKS_DDL } from '../../src/main/tasks'
 import { MCP_DDL } from '../../src/main/mcp-core'
+import { migrateChatFts } from '../../src/main/chat-search-core'
 import type { Bot } from '@shared/types'
 
 // ---- 内存库与居民铺底 ----
@@ -156,20 +157,8 @@ function freshDb(): Database.Database {
       bot_id TEXT, content TEXT NOT NULL, created_at TEXT NOT NULL, attachments TEXT, meta TEXT
     );
   `)
-  // FTS5 全文索引(read_own_chat 的底座,与生产 migrate 同款:外部内容表+三触发器)
-  db.exec(`
-    CREATE VIRTUAL TABLE messages_fts USING fts5(content, content='messages', content_rowid='id');
-    CREATE TRIGGER messages_fts_ai AFTER INSERT ON messages BEGIN
-      INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
-    END;
-    CREATE TRIGGER messages_fts_ad AFTER DELETE ON messages BEGIN
-      INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.id, old.content);
-    END;
-    CREATE TRIGGER messages_fts_au AFTER UPDATE ON messages BEGIN
-      INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.id, old.content);
-      INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
-    END;
-  `)
+  // FTS5 全文索引(与生产 migrate 同款:预分词 + 群聊检索底座)
+  migrateChatFts(db)
   db.exec(TASK_THREADS_DDL)
   db.exec(SKILLS_DDL)
   db.exec(TASKS_DDL)

@@ -62,6 +62,7 @@ import {
   type SkillRow
 } from './skills'
 import { editFileTool, findFilesTool, listDirTool, readFileTool, resolveBotPath, searchFilesTool, writeFileTool } from './fs-tools'
+import { searchOwnChat } from './chat-search-core'
 import { runCommandTool, shellInfo } from './shell'
 import { bindTaskWorkdir, previewBind } from './task-workdir'
 import type { TaskExecBase } from './task-threads'
@@ -493,7 +494,7 @@ const READ_OWN_CHAT: BotToolSpec = {
   function: {
     name: 'read_own_chat',
     description:
-      '全文检索你自己过往的聊天原文(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊和每个任务会话,结果行尾标注了出处(单聊 / 任务「名」):引用时如实注明来自哪段对话,不要把别的任务里的话当成当前对话说过的。需要回忆具体细节时调用;细节必须以检索结果为准,不许凭印象编造。',
+      '全文检索你自己过往的聊天原文(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(AND 组合)与中文短词检索;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。需要回忆具体细节时调用;细节必须以检索结果为准,不许凭印象编造。',
     parameters: {
       type: 'object',
       properties: {
@@ -1764,38 +1765,9 @@ export async function executeTool(
   }
 
   if (name === 'read_own_chat') {
-    const query = String(args.query ?? '').trim()
-    if (!query) return '缺少参数:query(搜索关键词)。'
     const limit = Math.min(Math.max(Number(args.limit ?? 5) || 5, 1), 10)
-    const safe = query.replace(/"/g, '').trim()
-    if (!safe) return '关键词无效。'
-    // 来源标识(2026-11-06「新建任务」):同一居民的全部会话(单聊+任务会话)都在检索范围,
-    // join 出处让模型如实区分「这是单聊里说的 / 某个任务里说的」——不标会当成当前对话语境引用
-    const rows = getDb()
-      .prepare(
-        `SELECT m.id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title
-         FROM messages_fts
-         JOIN messages m ON m.id = messages_fts.rowid
-         JOIN sessions s ON s.id = m.session_id
-         LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
-         WHERE messages_fts MATCH ? AND m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
-         ORDER BY rank LIMIT ?`
-      )
-      .all(`"${safe}"`, caller.id, limit) as {
-      id: number
-      role: string
-      content: string
-      created_at: string
-      session_kind: string
-      task_title: string | null
-    }[]
-    if (rows.length === 0) return '没找到相关记录,可以换一组关键词再试。'
-    return rows
-      .map((r) => {
-        const source = r.session_kind === 'task' ? `任务「${r.task_title || '新任务'}」` : '单聊'
-        return `[#${r.id} · ${r.created_at.slice(0, 16).replace('T', ' ')} · ${r.role === 'user' ? '岛主' : '你'} · ${source}] ${r.content.slice(0, 200)}`
-      })
-      .join('\n---\n')
+    const botNames = new Map(listBots().map((b) => [b.id, b.name]))
+    return searchOwnChat(getDb(), caller.id, String(args.query ?? ''), limit, (id) => botNames.get(id) ?? '居民')
   }
 
   // 开新任务会话(2026-11-06「新建任务」P1-P5 拍板):纯开壳——purpose 只上审批卡,
