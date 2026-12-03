@@ -587,7 +587,7 @@ async function runGroupTurn(
       .map((m) => (m.senderType === 'user' ? `岛主: ${m.content}` : `「${m.botName ?? '居民'}」:${m.content}`))
       .join('\n')
     void reviewGroupTurn(bot, transcript).catch(() => undefined)
-    if (current.attachments?.some((a) => a.kind === 'image')) {
+    if (current && current.attachments?.some((a) => a.kind === 'image')) {
       void generateImageCaptionsAsync({
         table: 'group_messages',
         messageId: current.id,

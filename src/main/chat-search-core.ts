@@ -296,8 +296,11 @@ function clipText(text: string): string {
 
 function clipMessage(content: string, attachments?: string | null): string {
   const cap = attachmentCaptionText(parseAttachments(attachments))
-  const full = cap ? (content ? `${content} ${cap}` : cap) : content
-  return clipText(full)
+  if (!cap) return clipText(content)
+  // 有图片画面描述时优先保证描述不被长正文截断挤掉
+  const bodyBudget = Math.max(120, CHAT_SEARCH_CLIP - cap.length - 1)
+  const body = content.length > bodyBudget ? `${content.slice(0, bodyBudget)}…` : content
+  return body ? `${body} ${cap}` : cap
 }
 
 function fmtStamp(iso: string): string {
