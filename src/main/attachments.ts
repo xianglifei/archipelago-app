@@ -7,13 +7,17 @@ import { dialog, nativeImage, type BrowserWindow, type OpenDialogOptions } from 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AttachmentIntakeItem, ImageFullReadResult, ImageReadResult, MessageAttachment } from '@shared/types'
+import type { AttachmentIntakeItem, Bot, ImageFullReadResult, ImageReadResult, MessageAttachment } from '@shared/types'
 import { IMAGE_DISPLAY_MAX_BYTES } from '@shared/markdown-image-core'
+import { attachmentCaptionText, parseAttachments } from '@shared/attachments-core'
 // isImagePath 别名避开本地同名:本地版是附件管线口径(不含 .gif,「模型只看首帧」拍板),
 // shared 版是查看器/分流口径(含 .gif 动图),两者语义刻意不同
 import { IMAGE_VIEWER_MAX_BYTES, isImagePath as isViewerImagePath } from '@shared/img-viewer-core'
 import { requireDataRoot } from './paths'
 import { uiStr } from './ui-strings'
+import { chatOnce, llmCredentials } from './llm'
+import { getDb } from './store'
+import { indexGroupMessageFts, indexMessageFts } from './chat-search-core'
 
 export { attachmentLines, isImageUnsupportedError } from '@shared/attachments-core'
 
@@ -216,6 +220,116 @@ export function readImageForDisplay(rawPath: string): ImageReadResult {
     // 缩放异常落原样兜底,展示优先
   }
   return { ok: true, dataUrl: `data:${extMime(ext)};base64,${bytes.toString('base64')}` }
+}
+
+// ---- 历史图片文字记忆(P2-7:异步生成 50~100 字客观画面描述,落 attachments.caption 并入 FTS) ----
+
+const IMAGE_CAPTION_PROMPT =
+  '用 50~100 字客观描述这张图片的关键内容（主体、画面里的文字/数字/报错/图表要点），供日后文字检索回忆使用；只输出描述本身，不要前缀和寒暄。'
+const IMAGE_CAPTION_FALLBACK_PROMPT =
+  '根据以下用户发图时的提问和助手的回答，用 50~100 字客观总结这张图片里包含的关键画面或文字信息；只输出描述本身，若无法判断图片内容则输出空字符串。'
+
+/** 将生成的图片描述写回 messages / group_messages 的 attachments 列,并同步刷新 FTS5 索引 */
+export function saveAttachmentCaptions(
+  table: 'messages' | 'group_messages',
+  messageId: number,
+  captionsByPath: ReadonlyMap<string, string>
+): boolean {
+  if (captionsByPath.size === 0) return false
+  const db = getDb()
+  const row = db.prepare(`SELECT content, attachments FROM ${table} WHERE id = ?`).get(messageId) as
+    | { content: string; attachments: string | null }
+    | undefined
+  if (!row?.attachments) return false
+  const parsed = parseAttachments(row.attachments)
+  if (!parsed || parsed.length === 0) return false
+
+  let changed = false
+  const updated = parsed.map((att) => {
+    if (att.kind !== 'image') return att
+    const cap = captionsByPath.get(att.path)?.trim().slice(0, 140)
+    if (!cap || att.caption === cap) return att
+    changed = true
+    return { ...att, caption: cap }
+  })
+  if (!changed) return false
+
+  db.prepare(`UPDATE ${table} SET attachments = ? WHERE id = ?`).run(JSON.stringify(updated), messageId)
+  const extra = attachmentCaptionText(updated)
+  if (table === 'messages') indexMessageFts(db, messageId, row.content, extra)
+  else indexGroupMessageFts(db, messageId, row.content, extra)
+  return true
+}
+
+/**
+ * 当轮发图后异步生成图片描述(fire-and-forget,永不阻塞发送、失败静默降级为无 caption):
+ * 优先走视觉小调用直接看图;模型不支持视觉或图片已不可读时,退回从当轮问答提取画面要点。
+ */
+export async function generateImageCaptionsAsync(opts: {
+  table: 'messages' | 'group_messages'
+  messageId: number
+  bot: Bot
+  userText: string
+  assistantText: string
+  attachments: MessageAttachment[]
+}): Promise<boolean> {
+  const images = opts.attachments.filter((a) => a.kind === 'image' && !a.caption?.trim())
+  if (images.length === 0) return false
+  const creds = llmCredentials(opts.bot.providerId)
+  if (!creds.apiKey) return false
+
+  const captions = new Map<string, string>()
+  for (const img of images) {
+    let caption = ''
+    const imgPart = readImageDataUrl(img)
+    if (imgPart) {
+      try {
+        const res = await chatOnce({
+          baseUrl: creds.baseUrl,
+          apiKey: creds.apiKey,
+          model: opts.bot.modelId,
+          maxTokens: 160,
+          temperature: 0.2,
+          messages: [
+            { role: 'system', content: IMAGE_CAPTION_PROMPT },
+            { role: 'user', content: [{ type: 'text', text: `图片文件名:${img.name}` }, imgPart] }
+          ]
+        })
+        caption = res.content.trim().replace(/\s+/g, ' ').slice(0, 140)
+      } catch {
+        // 模型不支持视觉或临时报错:走下方文本提取兜底
+      }
+    }
+    if (!caption && opts.assistantText.trim()) {
+      try {
+        const res = await chatOnce({
+          baseUrl: creds.baseUrl,
+          apiKey: creds.apiKey,
+          model: opts.bot.modelId,
+          maxTokens: 160,
+          temperature: 0.2,
+          messages: [
+            { role: 'system', content: IMAGE_CAPTION_FALLBACK_PROMPT },
+            {
+              role: 'user',
+              content: `图片名:${img.name}\n用户说:${opts.userText.slice(0, 400)}\n助手回复:${opts.assistantText.slice(0, 800)}`
+            }
+          ]
+        })
+        caption = res.content.trim().replace(/\s+/g, ' ').slice(0, 140)
+      } catch {
+        // 彻底失败静默降级,不影响主流程
+      }
+    }
+    if (caption) captions.set(img.path, caption)
+  }
+  if (captions.size === 0) return false
+  try {
+    return saveAttachmentCaptions(opts.table, opts.messageId, captions)
+  } catch (err) {
+    console.warn('[attachments] 图片描述落库失败(已降级):', err)
+    return false
+  }
 }
 
 // ---- 查看器侧:内置图片查看器(2026-11-06 拍板,壳与分流见 img-viewer.ts) ----

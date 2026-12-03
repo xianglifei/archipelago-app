@@ -13,7 +13,7 @@ import { EV } from '@shared/ipc-channels'
 import { getDb, nowIso } from './store'
 import { indexMessageFts } from './chat-search-core'
 import { getBot, listBots } from './bots'
-import { parseAttachments } from '@shared/attachments-core'
+import { attachmentCaptionText, parseAttachments } from '@shared/attachments-core'
 import { sanitizeQuotes } from '@shared/quote-core'
 
 // 会话与消息持久化,供 chat / steward / tools 三个模块共用
@@ -228,7 +228,7 @@ export function insertMessage(
     )
   const insertedId = Number(info.lastInsertRowid)
   if (kind === 'chat' || kind === 'relation') {
-    indexMessageFts(db, insertedId, content)
+    indexMessageFts(db, insertedId, content, attachmentCaptionText(attachments))
   }
   db.prepare('UPDATE sessions SET updated_at = ? WHERE id = ?').run(nowIso(), sessionId)
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(insertedId) as MessageRow

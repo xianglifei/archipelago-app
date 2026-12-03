@@ -30,9 +30,8 @@ import { clearTurnApprovals } from './approval'
 import { warmMcpToolsForBot } from './mcp'
 import { ContextTooLongError, RelayError, type LlmContentPart, type LlmMessage } from './llm'
 import { llmCredentials } from './llm'
-import { isImageUnsupportedError } from '@shared/attachments-core'
-import { attachmentLines, readImageDataUrl } from './attachments'
-import { parseAttachments } from '@shared/attachments-core'
+import { attachmentCaptionText, isImageUnsupportedError, parseAttachments } from '@shared/attachments-core'
+import { attachmentLines, generateImageCaptionsAsync, readImageDataUrl } from './attachments'
 import { currentIslandUid } from './auth'
 import { memoryNote, reviewGroupTurn } from './memory'
 import { buildGroupPromptParts, type RosterEntry } from './prompts'
@@ -283,7 +282,7 @@ export function insertGroupMessage(
       meta ? JSON.stringify(meta) : null
     )
   const insertedId = Number(info.lastInsertRowid)
-  indexGroupMessageFts(db, insertedId, content)
+  indexGroupMessageFts(db, insertedId, content, attachmentCaptionText(attachments))
   const row = db
     .prepare('SELECT * FROM group_messages WHERE id = ?')
     .get(insertedId) as GroupMessageRow
@@ -588,6 +587,16 @@ async function runGroupTurn(
       .map((m) => (m.senderType === 'user' ? `岛主: ${m.content}` : `「${m.botName ?? '居民'}」:${m.content}`))
       .join('\n')
     void reviewGroupTurn(bot, transcript).catch(() => undefined)
+    if (current.attachments?.some((a) => a.kind === 'image')) {
+      void generateImageCaptionsAsync({
+        table: 'group_messages',
+        messageId: current.id,
+        bot,
+        userText: current.content,
+        assistantText: result.text,
+        attachments: current.attachments
+      }).catch(() => undefined)
+    }
     // 群聊压缩检查点(A1):条数超窗后异步把早期群聊压成每群一份的摘要
     void compactGroupIfNeeded(bot, group.id, toolBundle.tools).catch((err) => {
       console.error('[steward] 群聊压缩失败:', err)

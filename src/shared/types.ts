@@ -195,6 +195,8 @@ export interface MessageAttachment {
   size?: number
   /** 缩略图 dataURL(仅图片,≈320px JPEG;输入框附件签与气泡卡直接渲染,避免 file:// 直读在 dev http 下被拦) */
   thumb?: string
+  /** 轻量视觉文字记忆(P2-7):异步生成的 50~100 字客观画面描述,用于历史轮次、检索与压缩摘要 */
+  caption?: string
 }
 
 /** 居民正文内嵌图(2026-11-05 方案 A):IPC 读本机图片的结果;失败只回 reason 码,文案由渲染层走词典 */

@@ -18,7 +18,7 @@ import type {
 import { getBot, listBots } from './bots'
 import { chatStream, ContextTooLongError, llmContentChars, reasoningEchoValue, type LlmContentPart, type LlmMessage, type ToolSpec, type UsageInfo, RelayError } from './llm'
 import { createRetryBudget } from './upstream-retry'
-import { isImageUnsupportedError, readImageDataUrl } from './attachments'
+import { generateImageCaptionsAsync, isImageUnsupportedError, readImageDataUrl } from './attachments'
 import { reviewTurn } from './memory'
 import { getApiKey } from './secrets'
 import { getSpace } from './space'
@@ -1019,6 +1019,8 @@ interface TurnOptions {
   turnId?: string
   /** 岛主随本条消息发的附件(2026-10-29):图片在上下文组装后内联给多模态模型,文件/文件夹只留说明行 */
   attachments?: MessageAttachment[]
+  /** 刚落库的用户消息 id(P2-7:用于发图当轮异步回写图片 caption) */
+  userMessageId?: number
   /** 定时任务触发回合(2026-10-29):无用户消息,brief 注入上下文尾部;各结束路径回调 onSettled,
    *  调度器据此推进状态机(busy=岛主正在聊顺延 / credits=积分不足标未执行 / ok=完成或前滚周期) */
   task?: {
@@ -1339,6 +1341,16 @@ async function runTurnInner(bot: Bot, opts: TurnOptions): Promise<{ ok: boolean;
         void tryGenerateTaskThreadTitle(opts.thread.threadId, opts.userText, result.text).catch(() => undefined)
       }
     }
+    if (!opts.silent && opts.userMessageId && opts.attachments?.some((a) => a.kind === 'image')) {
+      void generateImageCaptionsAsync({
+        table: 'messages',
+        messageId: opts.userMessageId,
+        bot,
+        userText: opts.userText ?? '',
+        assistantText: result.text,
+        attachments: opts.attachments
+      }).catch(() => undefined)
+    }
     if (opts.task) opts.task.onSettled({ ok: true })
     void compactIfNeeded(bot, session, toolBundle.tools).catch((err) => {
       console.error('[steward] 压缩失败:', err)
@@ -1469,7 +1481,15 @@ export async function sendMessage(
   sender.send(EV.ChatUserAdded, { botId, message: userMessage } satisfies ChatUserAddedEvent)
 
   // 出错时已经通过 ChatError 事件告知渲染端,这里不再向上抛
-  await runTurn(bot, { depth: 0, silent: false, sender, userText: trimmed, turnId, attachments: atts })
+  await runTurn(bot, {
+    depth: 0,
+    silent: false,
+    sender,
+    userText: trimmed,
+    turnId,
+    attachments: atts,
+    userMessageId: userMessage.id
+  })
 }
 
 /**
@@ -1520,6 +1540,7 @@ export async function sendTaskThreadMessage(
     userText: trimmed,
     turnId,
     attachments: atts,
+    userMessageId: userMessage.id,
     thread: { threadId }
   })
 }

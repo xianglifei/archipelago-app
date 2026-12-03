@@ -12,6 +12,7 @@ import { insertSessionEpisode } from './chat-search-core'
 import { getSpace } from './space'
 import { listMessages, type SessionRow } from './sessions'
 import { attachmentLines } from './attachments'
+import { parseAttachments } from '@shared/attachments-core'
 import {
   STEWARD_SYSTEM_PROMPT,
   buildGroupPromptParts,
@@ -386,7 +387,7 @@ async function summarizeDm(bot: Bot, session: SessionRow, tail: ChatMessage[], k
   const space = getSpace()
   const owner = space?.ownerName?.trim() || '岛主'
   const transcript = toSummarize
-    .map((m) => `[${shortTime(m.createdAt)}] ${m.role === 'user' ? owner : bot.name}: ${m.content}`)
+    .map((m) => `[${shortTime(m.createdAt)}] ${m.role === 'user' ? owner : bot.name}: ${m.content}${attachmentLines(m.attachments)}`)
     .join('\n')
 
   const messages: LlmMessage[] = [
@@ -519,7 +520,7 @@ async function summarizeGroup(
 
   const names = new Map(listBots().map((b) => [b.id, b.name]))
   const transcript = toSummarize
-    .map((r) => `[${shortTime(r.created_at)}] ${groupSenderName(r, names)}: ${r.content}`)
+    .map((r) => `[${shortTime(r.created_at)}] ${groupSenderName(r, names)}: ${r.content}${attachmentLines(parseAttachments(r.attachments))}`)
     .join('\n')
   const messages: LlmMessage[] = [
     { role: 'system', content: STEWARD_SYSTEM_PROMPT },

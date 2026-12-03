@@ -3,6 +3,7 @@
 // tools.ts(read_own_chat) 与集成/单测共用,消除 FTS5 unicode61 默认分词器导致中文短词 0 命中的缺陷。
 
 import type Database from 'better-sqlite3'
+import { attachmentCaptionText, parseAttachments } from '@shared/attachments-core'
 
 const zhSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' })
 
@@ -200,25 +201,27 @@ export function insertSessionEpisode(database: Database.Database, input: NewEpis
   return id
 }
 
-/** 单聊/任务消息写入后同步更新 FTS5 索引 */
-export function indexMessageFts(database: Database.Database, id: number, content: string): void {
-  if (!content) return
+/** 单聊/任务消息写入后同步更新 FTS5 索引(可附图片 caption 等扩展检索文本) */
+export function indexMessageFts(database: Database.Database, id: number, content: string, extraText = ''): void {
+  const combined = extraText.trim() ? (content ? `${content}\n${extraText.trim()}` : extraText.trim()) : content
+  if (!combined) return
   try {
     database
       .prepare('INSERT OR REPLACE INTO messages_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
-      .run(id, segmentForFts(content), content)
+      .run(id, segmentForFts(combined), combined)
   } catch {
     // 部分单测内存库未建 FTS 表,静默跳过不影响消息落库
   }
 }
 
-/** 群聊消息写入后同步更新 FTS5 索引 */
-export function indexGroupMessageFts(database: Database.Database, id: number, content: string): void {
-  if (!content) return
+/** 群聊消息写入后同步更新 FTS5 索引(可附图片 caption 等扩展检索文本) */
+export function indexGroupMessageFts(database: Database.Database, id: number, content: string, extraText = ''): void {
+  const combined = extraText.trim() ? (content ? `${content}\n${extraText.trim()}` : extraText.trim()) : content
+  if (!combined) return
   try {
     database
       .prepare('INSERT OR REPLACE INTO group_messages_fts(rowid, segmented, raw) VALUES (?, ?, ?)')
-      .run(id, segmentForFts(content), content)
+      .run(id, segmentForFts(combined), combined)
   } catch {
     // 部分单测内存库未建 FTS 表,静默跳过不影响群消息落库
   }
@@ -229,6 +232,7 @@ interface DmHitRow {
   session_id: string
   role: string
   content: string
+  attachments?: string | null
   created_at: string
   session_kind: string
   task_title: string | null
@@ -241,6 +245,7 @@ interface GroupHitRow {
   sender_type: string
   bot_id: string | null
   content: string
+  attachments?: string | null
   created_at: string
   group_name: string
   rank: number
@@ -287,6 +292,12 @@ function formatEpisodeHit(r: EpisodeHitRow): string {
 
 function clipText(text: string): string {
   return text.length > CHAT_SEARCH_CLIP ? `${text.slice(0, CHAT_SEARCH_CLIP)}…` : text
+}
+
+function clipMessage(content: string, attachments?: string | null): string {
+  const cap = attachmentCaptionText(parseAttachments(attachments))
+  const full = cap ? (content ? `${content} ${cap}` : cap) : content
+  return clipText(full)
 }
 
 function fmtStamp(iso: string): string {
@@ -394,7 +405,7 @@ export function searchOwnChat(
 
     const dmRows = database
       .prepare(
-        `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
+        `SELECT m.id, m.session_id, m.role, m.content, m.attachments, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
          FROM messages m
          JOIN sessions s ON s.id = m.session_id
          LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
@@ -408,7 +419,7 @@ export function searchOwnChat(
     try {
       const grpRows = database
         .prepare(
-          `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, 0 AS rank
+          `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.attachments, gm.created_at, g.name AS group_name, 0 AS rank
            FROM group_messages gm
            JOIN groups g ON g.id = gm.group_id
            JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
@@ -482,7 +493,7 @@ export function searchOwnChat(
     try {
       const ftsRows = database
         .prepare(
-          `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, bm25(messages_fts) AS rank
+          `SELECT m.id, m.session_id, m.role, m.content, m.attachments, m.created_at, s.kind AS session_kind, t.title AS task_title, bm25(messages_fts) AS rank
            FROM messages_fts
            JOIN messages m ON m.id = messages_fts.rowid
            JOIN sessions s ON s.id = m.session_id
@@ -498,12 +509,13 @@ export function searchOwnChat(
     }
 
     if (needLike || dmById.size < limit) {
-      const likeConds = tokens.map(() => "m.content LIKE ? ESCAPE '\\'").join(' AND ')
+      const likeConds = tokens.map(() => "COALESCE(f.raw, m.content) LIKE ? ESCAPE '\\'").join(' AND ')
       const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
       const likeRows = database
         .prepare(
-          `SELECT m.id, m.session_id, m.role, m.content, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
+          `SELECT m.id, m.session_id, m.role, m.content, m.attachments, m.created_at, s.kind AS session_kind, t.title AS task_title, 0 AS rank
            FROM messages m
+           LEFT JOIN messages_fts f ON f.rowid = m.id
            JOIN sessions s ON s.id = m.session_id
            LEFT JOIN task_threads t ON s.kind = 'task' AND t.id = s.ref
            WHERE m.session_id IN (SELECT id FROM sessions WHERE bot_id = ?)
@@ -521,7 +533,7 @@ export function searchOwnChat(
     try {
       const ftsGroupRows = database
         .prepare(
-          `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, bm25(group_messages_fts) AS rank
+          `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.attachments, gm.created_at, g.name AS group_name, bm25(group_messages_fts) AS rank
            FROM group_messages_fts
            JOIN group_messages gm ON gm.id = group_messages_fts.rowid
            JOIN groups g ON g.id = gm.group_id
@@ -537,12 +549,13 @@ export function searchOwnChat(
 
     if (needLike || groupById.size < limit) {
       try {
-        const likeConds = tokens.map(() => "gm.content LIKE ? ESCAPE '\\'").join(' AND ')
+        const likeConds = tokens.map(() => "COALESCE(gf.raw, gm.content) LIKE ? ESCAPE '\\'").join(' AND ')
         const likeParams = tokens.map((t) => `%${escapeLike(t)}%`)
         const likeGroupRows = database
           .prepare(
-            `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.created_at, g.name AS group_name, 0 AS rank
+            `SELECT gm.id, gm.group_id, gm.sender_type, gm.bot_id, gm.content, gm.attachments, gm.created_at, g.name AS group_name, 0 AS rank
              FROM group_messages gm
+             LEFT JOIN group_messages_fts gf ON gf.rowid = gm.id
              JOIN groups g ON g.id = gm.group_id
              JOIN group_members mem ON mem.group_id = gm.group_id AND mem.bot_id = ?
              WHERE g.deleted_at IS NULL${grpTimeSql} AND ${likeConds}
@@ -627,7 +640,7 @@ export function searchOwnChat(
           lines.push(`  [上文 #${p.id} · ${fmtStamp(p.created_at)} · ${p.role === 'user' ? '岛主' : '你'}] ${clipText(p.content)}`)
         }
       }
-      lines.push(`[#${r.id} · ${fmtStamp(r.created_at)} · ${r.role === 'user' ? '岛主' : '你'} · ${source}] ${clipText(r.content)}`)
+      lines.push(`[#${r.id} · ${fmtStamp(r.created_at)} · ${r.role === 'user' ? '岛主' : '你'} · ${source}] ${clipMessage(r.content, r.attachments)}`)
       if (includeNeighbors) {
         const nexts = nextDmStmt.all(r.session_id, r.id, CHAT_SEARCH_NEIGHBORS) as DmNeighborRow[]
         for (const n of nexts) {
@@ -643,7 +656,7 @@ export function searchOwnChat(
           lines.push(`  [上文 #g${p.id} · ${fmtStamp(p.created_at)} · ${groupSpeaker(p.sender_type, p.bot_id)}] ${clipText(p.content)}`)
         }
       }
-      lines.push(`[#g${r.id} · ${fmtStamp(r.created_at)} · ${groupSpeaker(r.sender_type, r.bot_id)} · ${source}] ${clipText(r.content)}`)
+      lines.push(`[#g${r.id} · ${fmtStamp(r.created_at)} · ${groupSpeaker(r.sender_type, r.bot_id)} · ${source}] ${clipMessage(r.content, r.attachments)}`)
       if (includeNeighbors) {
         const nexts = nextGroupStmt.all(r.group_id, r.id, CHAT_SEARCH_NEIGHBORS) as GroupNeighborRow[]
         for (const n of nexts) {
