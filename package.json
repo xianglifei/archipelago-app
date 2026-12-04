@@ -25,6 +25,9 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
+    "eval:locomo": "vitest run -c tests/eval/vitest.config.ts",
+    "eval:locomo:e2e": "vitest run -c tests/eval/vitest.e2e.config.ts",
+    "eval:locomo:e2e:dev": "electron scripts/eval-locomo-e2e-dev.mjs",
     "verify": "npm run typecheck && npm run test && npm run lint"
   },
   "build": {

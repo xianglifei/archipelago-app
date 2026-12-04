@@ -6,9 +6,8 @@
 // - 群聊路径 buildGroupTurnContext 未导出,以源码契约静态锁「记忆在群转写后、时间行前」。
 // 夹具同 prompt-contract(内存库 + electron 五件套 mock),memory 走真实文件读写。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { rmSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import type { Bot, ChatMessage, OfficialSkillCard, SpaceInfo } from '@shared/types'
 
@@ -48,7 +47,14 @@ vi.mock('../../src/main/official-catalog', () => ({
 }))
 
 import { buildContextMessages } from '../../src/main/steward'
-import { addMemory } from '../../src/main/memory'
+import {
+  OWN_MEMORY_BUDGET,
+  SHARED_MEMORY_BUDGET,
+  addMemory,
+  memoryForPrompt,
+  memoryNote,
+  ownerAddStatement
+} from '../../src/main/memory'
 import type { SessionRow } from '../../src/main/sessions'
 import type { LlmMessage } from '../../src/main/llm'
 import { SKILLS_DDL } from '../../src/main/skills-core'
@@ -179,6 +185,95 @@ describe('记忆注入位置(批次②)', () => {
   it('无记忆时不注入记忆消息(不产噪音空段)', () => {
     const messages = buildContextMessages(momo, space, [], session(), [chat(1, 'user', '早')])
     expect(messages.some((m) => textOf(m).includes('工作笔记') || textOf(m).includes('集体记忆'))).toBe(false)
+  })
+
+  it('P0-2 时间感:memoryForPrompt/memoryNote 保留日期前缀,ownerNote 为近期关注与近期变更项带日期', () => {
+    const memDir = join(DATA_ROOT, 'memory')
+    mkdirSync(join(memDir, 'owner'), { recursive: true })
+    writeFileSync(join(memDir, `${momo.id}.md`), '- [2026-10-12] 语气:说话直接点\n- [2026-11-02~2026-11-18] 周报改为周五发飞书\n')
+    writeFileSync(join(memDir, 'shared.md'), '- [2026-11-05] 全岛统一使用全角中文标点\n')
+    // 写一份含「陈旧稳定条目 + 近期关注 + 取代变更项」的岛主档案
+    writeFileSync(
+      join(memDir, 'owner', 'profile.json'),
+      JSON.stringify({
+        nextId: 4,
+        statements: [
+          {
+            id: 's1',
+            section: 'identity',
+            text: '岛主是独立开发者',
+            sources: [],
+            firstSeen: '2025-01-10',
+            lastConfirmed: '2025-01-10'
+          },
+          {
+            id: 's2',
+            section: 'preference',
+            text: '岛主已改喝无咖啡因茶',
+            sources: ['o2'],
+            firstSeen: '2025-06-01',
+            lastConfirmed: '2025-06-01',
+            supersedes: 's0'
+          }
+        ],
+        history: []
+      })
+    )
+    ownerAddStatement('attention', '正在冲刺 12 月新版本发布')
+
+    const promptMem = memoryForPrompt(momo.id)
+    expect(promptMem.own).toContain('[2026-10-12] 语气:说话直接点')
+    expect(promptMem.own).toContain('[2026-11-02~2026-11-18] 周报改为周五发飞书')
+    expect(promptMem.shared).toContain('[2026-11-05] 全岛统一使用全角中文标点')
+
+    const note = memoryNote(momo.id) ?? ''
+    expect(note).toContain('- [2026-10-12] 说话直接点')
+    expect(note).toContain('- [2026-11-02~2026-11-18] 周报改为周五发飞书')
+    expect(note).toContain('- [2026-11-05] 全岛统一使用全角中文标点')
+    // 近期关注带日期
+    expect(note).toMatch(/- \[\d{4}-\d{2}-\d{2}\] 正在冲刺 12 月新版本发布/)
+    // 取代过旧条的变更项带日期
+    expect(note).toContain('- [2025-06-01] 岛主已改喝无咖啡因茶')
+    // 久远且未变更的稳定身份不强加日期噪音
+    expect(note).toContain('- 岛主是独立开发者')
+    expect(note).not.toContain('[2025-01-10] 岛主是独立开发者')
+  })
+
+  it('P0-3 注入预算:shared/own 超预算时优先保留「语气:」与最近条目,并提示用 read_own_chat 回溯', () => {
+    const memDir = join(DATA_ROOT, 'memory')
+    mkdirSync(memDir, { recursive: true })
+    // 构造远超 2500 字的 shared 记忆(旧条在前,新条在后)
+    const sharedLines = Array.from(
+      { length: 25 },
+      (_, i) => `- [2026-11-${String(i + 1).padStart(2, '0')}] 集体约定#${i + 1}:${'约'.repeat(140)}`
+    )
+    writeFileSync(join(memDir, 'shared.md'), `${sharedLines.join('\n')}\n`)
+
+    // 构造远超 2500 字的 own 记忆:最老的条目是「语气:」,后面是 25 条普通工作笔记
+    const ownLines = [
+      '- [2026-09-01] 语气:永远保持直白简洁',
+      ...Array.from(
+        { length: 25 },
+        (_, i) => `- [2026-11-${String(i + 1).padStart(2, '0')}] 工作笔记#${i + 1}:${'记'.repeat(140)}`
+      )
+    ]
+    writeFileSync(join(memDir, `${momo.id}.md`), `${ownLines.join('\n')}\n`)
+
+    const note = memoryNote(momo.id) ?? ''
+    // 集体记忆:保留最新条目,淘汰最早条目,并提示可用 read_own_chat 回溯
+    expect(note).toContain('集体约定#25:')
+    expect(note).not.toContain('集体约定#1:')
+    expect(note).toContain('较早的集体记忆因预算未展开')
+    expect(note).toContain('read_own_chat')
+
+    // 私有记忆:最老的「语气:」依然被优先保留,同时保留最新工作笔记、淘汰最早工作笔记
+    expect(note).toContain('永远保持直白简洁')
+    expect(note).toContain('工作笔记#25:')
+    expect(note).not.toContain('工作笔记#1:')
+    expect(note).toContain('较早的工作笔记因预算未展开')
+
+    // 验证整体长度受预算约束(含节标题与提示句留少量余量)
+    expect(note.length).toBeLessThan(SHARED_MEMORY_BUDGET + OWN_MEMORY_BUDGET + 500)
   })
 })
 

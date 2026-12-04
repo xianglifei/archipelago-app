@@ -60,17 +60,26 @@ export function parseAttachments(raw: string | null | undefined): MessageAttachm
   }
 }
 
-/** 附件说明行(注入用户消息正文后,单聊群聊同款):给模型真实路径锚点,读取指引在系统提示里 */
+/** 附件说明行(注入用户消息正文后,单聊群聊同款):给模型真实路径锚点,有 caption 时附客观画面描述 */
 export function attachmentLines(atts: MessageAttachment[] | undefined): string {
   if (!atts || atts.length === 0) return ''
   const lines = atts.map((a) =>
     a.kind === 'dir'
       ? `[附件] 文件夹「${a.name}」:${a.path}`
       : a.kind === 'image'
-        ? `[图片] ${a.name}:${a.path}`
+        ? `[图片] ${a.name}:${a.path}${a.caption?.trim() ? `（画面描述：${a.caption.trim()}）` : ''}`
         : `[附件] 文件「${a.name}」:${a.path}`
   )
   return `\n${lines.join('\n')}`
+}
+
+/** 提取附件中的图片文字描述(供 FTS 索引与检索展示共用);无描述时返回空串 */
+export function attachmentCaptionText(atts: MessageAttachment[] | undefined): string {
+  if (!atts || atts.length === 0) return ''
+  const captions = atts
+    .filter((a) => a.kind === 'image' && typeof a.caption === 'string' && a.caption.trim())
+    .map((a) => `[图片:${a.name}] ${a.caption!.trim()}`)
+  return captions.join('\n')
 }
 
 /** 「模型不支持图片」类错误判定(降级重试用;保持收敛,误吞会白白多跑一轮) */

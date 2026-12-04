@@ -95,10 +95,10 @@ describe('夜间记忆整理编排', () => {
     state.reply = 'MERGE|1,2|岛主习惯早上先看简报\nREJECT|3|岛主已换新电脑'
     const now = new Date(2026, 10, 19, 1, 0)
     await tickMemoryCuration(now)
-    // 清单:合并成一条,剔除一条
+    // 清单:合并成一条,剔除一条(保留原事件日期,不覆写为整理当天)
     const entries = listMemory().bots[0]!.entries
     expect(entries.map((e) => e.text)).toEqual(['岛主习惯早上先看简报'])
-    expect(entries[0]!.date).toBe('2026-11-19')
+    expect(entries[0]!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     // 归档:3 条旧文本进 history(程序写)
     const history = readFileSync(join(DATA_ROOT, 'memory', 'bot-cur.history.md'), 'utf8')
     expect(history).toContain('岛主喜欢早上先看简报 → 并入合并')

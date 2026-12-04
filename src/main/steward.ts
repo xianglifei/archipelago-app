@@ -8,9 +8,11 @@ import { listBots } from './bots'
 import { archetypeName } from '@shared/archetypes'
 import { memoryNote } from './memory'
 import { getDb, nowIso } from './store'
+import { insertSessionEpisode } from './chat-search-core'
 import { getSpace } from './space'
 import { listMessages, type SessionRow } from './sessions'
 import { attachmentLines } from './attachments'
+import { parseAttachments } from '@shared/attachments-core'
 import {
   STEWARD_SYSTEM_PROMPT,
   buildGroupPromptParts,
@@ -302,6 +304,82 @@ function keepTailFrom<T extends { content: string }>(items: T[], budget: number)
   return i
 }
 
+/** 单次压缩结构化输出提示词(边界 5):将滚动检查点与本段独立事件合并为一次 LLM 调用,省一半延迟与 ~40% token */
+const COMPACT_SYSTEM_PROMPT = [
+  STEWARD_SYSTEM_PROMPT,
+  '额外输出格式(严格按以下三个标记分段输出,不要输出标记之外的前言后语):',
+  '【滚动检查点】',
+  '(400 字以内的合并检查点摘要,遵守上述全部要求)',
+  '【本段事件】',
+  '(200 字以内的独立事件摘要,只概括本次新压缩的对话,保留里程碑、关键决定、数字与事实,不依赖更早上下文即可读懂)',
+  '【关键实体】',
+  '(本段对话涉及的人名、项目名、地点、技术/文件名等,用逗号分隔,最多 8 个;没有就留空)'
+].join('\n')
+
+/** 解析单次压缩的结构化输出;若模型未按标记分段则自动降级为纯文本检查点并复用为事件摘要 */
+export function parseCompactionOutput(raw: string): { summary: string; episodeSummary: string; entities: string } {
+  const trimmed = raw.trim()
+  if (!trimmed) return { summary: '', episodeSummary: '', entities: '' }
+
+  const sectionRe = /【(滚动检查点|本段事件|关键实体)】/g
+  const markers: { kind: string; index: number; end: number }[] = []
+  let m: RegExpExecArray | null
+  while ((m = sectionRe.exec(trimmed)) !== null) {
+    markers.push({ kind: m[1]!, index: m.index, end: m.index + m[0].length })
+  }
+  if (markers.length === 0) {
+    return {
+      summary: trimmed,
+      episodeSummary: trimmed.slice(0, 500),
+      entities: ''
+    }
+  }
+  let summary = ''
+  let episodeSummary = ''
+  let entities = ''
+  for (let i = 0; i < markers.length; i++) {
+    const cur = markers[i]!
+    const nextIdx = i + 1 < markers.length ? markers[i + 1]!.index : trimmed.length
+    const body = trimmed.slice(cur.end, nextIdx).trim()
+    if (cur.kind === '滚动检查点') summary = body
+    else if (cur.kind === '本段事件') episodeSummary = body
+    else if (cur.kind === '关键实体') entities = body.replace(/\n+/g, ', ').replace(/^无$|^暂无$/, '')
+  }
+  const finalSummary = summary || episodeSummary || trimmed
+  return {
+    summary: finalSummary,
+    episodeSummary: (episodeSummary || finalSummary).slice(0, 500),
+    entities: entities.slice(0, 200)
+  }
+}
+
+/** 压缩成功后同步写入 session_episodes(零额外 LLM 调用);失败只告警不打断压缩主链 */
+function recordCompressedEpisode(opts: {
+  scopeKind: 'dm' | 'task' | 'group'
+  scopeId: string
+  botId: string | null
+  startAt: string
+  endAt: string
+  summary: string
+  entities: string
+}): void {
+  if (!opts.summary) return
+  try {
+    insertSessionEpisode(getDb(), {
+      scopeKind: opts.scopeKind,
+      scopeId: opts.scopeId,
+      botId: opts.botId,
+      startAt: opts.startAt,
+      endAt: opts.endAt,
+      summary: opts.summary,
+      entities: opts.entities,
+      createdAt: nowIso()
+    })
+  } catch (err) {
+    console.warn('[steward] session_episodes 落库失败(不影响检查点):', err)
+  }
+}
+
 /** 单聊压缩核心:transcript 行带短时间前缀(件 3),摘要要求首行时间范围;
  *  finish_reason=length 的半截摘要拒绝落盘(P2-1),下回合重试。
  *  tools(P1c):触发回合的工具数组,压缩事件 tokensBySection 据此补 tools 键 */
@@ -314,18 +392,18 @@ async function summarizeDm(bot: Bot, session: SessionRow, tail: ChatMessage[], k
   const space = getSpace()
   const owner = space?.ownerName?.trim() || '岛主'
   const transcript = toSummarize
-    .map((m) => `[${shortTime(m.createdAt)}] ${m.role === 'user' ? owner : bot.name}: ${m.content}`)
+    .map((m) => `[${shortTime(m.createdAt)}] ${m.role === 'user' ? owner : bot.name}: ${m.content}${attachmentLines(m.attachments)}`)
     .join('\n')
 
   const messages: LlmMessage[] = [
-    { role: 'system', content: STEWARD_SYSTEM_PROMPT },
+    { role: 'system', content: COMPACT_SYSTEM_PROMPT },
     { role: 'user', content: buildStewardUserPrompt(session.summary, transcript) }
   ]
   const result = await chatOnce({
     baseUrl: creds.baseUrl,
     apiKey: creds.apiKey,
     model: bot.modelId,
-    maxTokens: 600,
+    maxTokens: 900,
     temperature: 0.3,
     messages
   })
@@ -336,7 +414,8 @@ async function summarizeDm(bot: Bot, session: SessionRow, tail: ChatMessage[], k
     console.error('[steward] 摘要被截断(finish_reason=length),本次放弃,下回合重试')
     return false
   }
-  const summary = result.content.trim()
+  const parsed = parseCompactionOutput(result.content)
+  const summary = parsed.summary
   if (!summary) return false
 
   const newCutoff = toSummarize[toSummarize.length - 1]!.id
@@ -351,6 +430,15 @@ async function summarizeDm(bot: Bot, session: SessionRow, tail: ChatMessage[], k
     console.warn('[steward] 摘要写回跳过:cutoff 已被并发压缩推进,保留较新的结果')
     return false
   }
+  recordCompressedEpisode({
+    scopeKind: session.kind === 'task' ? 'task' : 'dm',
+    scopeId: session.id,
+    botId: bot.id,
+    startAt: toSummarize[0]!.createdAt,
+    endAt: toSummarize[toSummarize.length - 1]!.createdAt,
+    summary: parsed.episodeSummary,
+    entities: parsed.entities
+  })
   getDb()
     .prepare('INSERT INTO context_events (session_id, kind, detail, created_at) VALUES (?, ?, ?, ?)')
     .run(
@@ -436,17 +524,17 @@ async function summarizeGroup(
 
   const names = new Map(listBots().map((b) => [b.id, b.name]))
   const transcript = toSummarize
-    .map((r) => `[${shortTime(r.created_at)}] ${groupSenderName(r, names)}: ${r.content}`)
+    .map((r) => `[${shortTime(r.created_at)}] ${groupSenderName(r, names)}: ${r.content}${attachmentLines(parseAttachments(r.attachments))}`)
     .join('\n')
   const messages: LlmMessage[] = [
-    { role: 'system', content: STEWARD_SYSTEM_PROMPT },
+    { role: 'system', content: COMPACT_SYSTEM_PROMPT },
     { role: 'user', content: buildStewardUserPrompt(start.summary, transcript) }
   ]
   const result = await chatOnce({
     baseUrl: creds.baseUrl,
     apiKey: creds.apiKey,
     model: bot.modelId,
-    maxTokens: 600,
+    maxTokens: 900,
     temperature: 0.3,
     messages
   })
@@ -454,7 +542,8 @@ async function summarizeGroup(
     console.error('[steward] 群聊摘要被截断(finish_reason=length),本次放弃')
     return false
   }
-  const summary = result.content.trim()
+  const parsed = parseCompactionOutput(result.content)
+  const summary = parsed.summary
   if (!summary) return false
 
   const newCutoff = toSummarize[toSummarize.length - 1]!.id
@@ -466,6 +555,15 @@ async function summarizeGroup(
     console.warn('[steward] 群摘要写回跳过:cutoff 已被并发压缩推进,保留较新的结果')
     return false
   }
+  recordCompressedEpisode({
+    scopeKind: 'group',
+    scopeId: groupId,
+    botId: null,
+    startAt: toSummarize[0]!.created_at,
+    endAt: toSummarize[toSummarize.length - 1]!.created_at,
+    summary: parsed.episodeSummary,
+    entities: parsed.entities
+  })
   getDb()
     .prepare("INSERT INTO context_events (session_id, kind, detail, created_at) VALUES (?, 'group-compact', ?, ?)")
     .run(
