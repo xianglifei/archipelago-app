@@ -12,7 +12,9 @@ const PAGES = ['index.html', 'pricing.html', 'download.html', 'whatsnew.html']
  * 点了跳去文档站。断言三页同构 + 相邻顺序 + 目标地址,防止以后只改一页,
  * 或把地址退回 docs.qundao.app 根路径(根路径是 301 → /docs,白吃一跳)。
  * 2026-12-01 五项版(6a8cc74):「开源仓库」外链夹在「文档」与「下载」之间,
- * GitHub 同窗口直跳,外链永不挂 aria-current。
+ * 外链永不挂 aria-current。
+ * 2026-12-04:外链(文档/开源仓库)统一新标签页打开(target="_blank" rel="noopener noreferrer")
+ * 并以 CSS ::after 斜向上箭头区分站内外;≤720px 窄屏收进纯 CSS 下拉菜单(顶栏保留 Logo + 下载 + ☰)。
  */
 function pageNav(file: string): string {
   const html = readFileSync(join(ROOT, 'website', file), 'utf8')
@@ -62,10 +64,28 @@ describe('官网 header 导航:文档入口(静态契约)', () => {
     expect(ossTag).not.toContain('aria-current')
   })
 
-  // 第四个入口把导航撑宽约 52px:320px 屏上「下载」原本会溢出约 15px(无头 Chrome 实测),
-  // 收窄横向内边距后回到 320 内。设计稿重建(build_site.py)会抹掉这条,故用契约断言钉住。
-  it.each(PAGES)('%s 保留 ≤340px 的窄屏导航内边距,第四个入口不会挤出屏', (file) => {
+  it.each(PAGES)('%s 的外链(文档/开源仓库)均新标签页打开并带斜向上箭头样式', (file) => {
     const html = readFileSync(join(ROOT, 'website', file), 'utf8')
-    expect(html).toContain('@media(max-width:340px){.site-page-nav a')
+    const nav = pageNav(file)
+    for (const label of ['文档', '开源仓库']) {
+      const tag = nav.match(new RegExp(`<a\\b[^>]*>\\s*${label}\\s*<\\/a>`))?.[0] ?? ''
+      expect(tag).toContain('target="_blank"')
+      expect(tag).toContain('rel="noopener noreferrer"')
+      expect(tag).not.toContain('aria-current')
+    }
+    expect(html).toContain('.site-page-nav a[href^="https://"]::after')
+  })
+
+  // 6 项导航在窄屏硬压内边距极易溢出且误触:≤720px 收进纯 CSS 下拉菜单(零 JS,兼容 script-src 'none'),
+  // 顶栏仅保留 Logo + 下载(nav-cta) + ☰ 按钮。防止归档重建(build_site.py)抹掉该结构。
+  it.each(PAGES)('%s 保留 ≤720px 窄屏折叠菜单结构且「下载」留在菜单外侧', (file) => {
+    const html = readFileSync(join(ROOT, 'website', file), 'utf8')
+    const nav = pageNav(file)
+    expect(html).toContain('id="nav-toggle"')
+    expect(html).toContain('@media (max-width: 720px)')
+    expect(nav).toContain('class="nav-menu"')
+    expect(nav).toContain('class="nav-toggle"')
+    const menuHtml = nav.match(/<div class="nav-menu"[\s\S]*?<\/div>/)?.[0] ?? ''
+    expect(menuHtml).not.toContain('nav-cta')
   })
 })

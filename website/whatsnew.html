@@ -123,11 +123,34 @@ img { max-width: 100%; }
   font-weight: 500;
   color: #3D554D;
 }
+.nav-toggle-input, .nav-backdrop, .nav-toggle { display: none; }
+.nav-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .site-page-nav a {
   padding: 8px 14px;
   border-radius: 999px;
   white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition: background 0.08s ease, color 0.08s ease;
+}
+.site-page-nav a[href^="https://"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin-left: 3px;
+  vertical-align: -0.05em;
+  background-color: currentColor;
+  opacity: 0.5;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3.5 8.5L8.5 3.5M4.2 3.5H8.5V7.8' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3.5 8.5L8.5 3.5M4.2 3.5H8.5V7.8' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.site-page-nav a[href^="https://"]:hover::after {
+  opacity: 0.9;
+  transform: translate(1px, -1px);
 }
 .site-page-nav a:hover {
   background: rgba(35,91,82,0.07);
@@ -148,7 +171,6 @@ img { max-width: 100%; }
 .site-page-nav a.nav-cta:hover {
   background: #1C4B43;
   color: #FFFFFF;
-  transform: translateY(-1px);
 }
 .site-page-nav a.nav-cta[aria-current="page"] {
   color: #FFFFFF;
@@ -194,19 +216,75 @@ img { max-width: 100%; }
   .wrap { padding-inline: 24px; }
   .nav-shell { top: 14px; padding: 0 24px; }
 }
-@media (max-width: 640px) {
-  .wrap { padding-inline: 18px; }
+@media (max-width: 720px) {
   .nav-shell { top: 10px; padding: 0 12px; }
-  .site-header { padding: 10px 12px; border-radius: 20px; gap: 8px; }
+  .site-header { position: relative; z-index: 1; padding: 10px 12px; border-radius: 20px; gap: 8px; }
   .brand { gap: 6px; }
   .brand-icon { width: 26px; height: 26px; border-radius: 7px; }
   .brand-word { font-size: 15px; }
-  .site-page-nav { gap: 2px; font-size: 12px; }
-  .site-page-nav a { padding: 8px 10px; }
-  .site-page-nav a.nav-cta { margin-left: 2px; padding: 8px 12px; font-size: 12px; }
+  .site-page-nav { gap: 8px; font-size: 14px; }
+  .site-page-nav a.nav-cta { margin-left: 0; padding: 8px 14px; font-size: 13px; }
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nav-toggle:hover,
+  .nav-toggle-input:checked ~ .site-header .nav-toggle { background: rgba(35,91,82,0.08); }
+  .nav-toggle-icon,
+  .nav-toggle-icon::before,
+  .nav-toggle-icon::after {
+    display: block;
+    width: 17px;
+    height: 1.8px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform 0.2s ease, opacity 0.15s ease;
+  }
+  .nav-toggle-icon { position: relative; }
+  .nav-toggle-icon::before,
+  .nav-toggle-icon::after { content: ""; position: absolute; left: 0; }
+  .nav-toggle-icon::before { top: -5.5px; }
+  .nav-toggle-icon::after { top: 5.5px; }
+  .nav-toggle-input:checked ~ .site-header .nav-toggle-icon { background: transparent; }
+  .nav-toggle-input:checked ~ .site-header .nav-toggle-icon::before { transform: translateY(5.5px) rotate(45deg); }
+  .nav-toggle-input:checked ~ .site-header .nav-toggle-icon::after { transform: translateY(-5.5px) rotate(-45deg); }
+  .nav-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 8px;
+    border-radius: 20px;
+    background: rgba(255,253,248,0.96);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    backdrop-filter: blur(18px) saturate(1.25);
+    border: 1px solid rgba(255,255,255,0.95);
+    box-shadow: 0 18px 44px rgba(24,45,39,0.14), 0 2px 6px rgba(24,45,39,0.06);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-6px);
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+  }
+  .nav-menu a { display: flex; align-items: center; padding: 12px 14px; border-radius: 12px; font-size: 15px; }
+  .nav-menu a[aria-current="page"] { background: rgba(35,91,82,0.08); }
+  .nav-toggle-input:checked ~ .site-header .nav-menu { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
+  .nav-toggle-input:checked ~ .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 0; background: rgba(24,45,39,0.10); pointer-events: auto; }
 }
-@media(max-width:480px){.site-page-nav a,.site-page-nav a.page-home,.site-page-nav a.nav-cta{padding:8px 6px;min-width:0}}
-@media(max-width:340px){.site-page-nav a,.site-page-nav a.page-home,.site-page-nav a.nav-cta{padding:8px 4px;font-size:11px;min-width:0}}
+@media (max-width: 640px) {
+  .wrap { padding-inline: 18px; }
+}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important}}
 
 main.wrap {
@@ -407,18 +485,25 @@ main.wrap {
 <div class="top-glow" aria-hidden="true"></div>
 
 <div class="nav-shell">
+  <input type="checkbox" id="nav-toggle" class="nav-toggle-input" aria-hidden="true">
+  <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="群岛，返回首页">
       <img class="brand-icon" src="assets/9487356e64c5720c.png" width="32" height="32" alt="" decoding="sync" loading="eager">
       <span class="brand-word">群岛</span>
     </a>
     <nav class="site-page-nav" aria-label="页面导航">
-      <a class="page-home" href="index.html">首页</a>
-      <a href="whatsnew.html" aria-current="page">新功能</a>
-      <a href="pricing.html">定价</a>
-      <a href="https://docs.qundao.app/docs">文档</a>
-      <a href="https://github.com/xianglifei/archipelago-app">开源仓库</a>
+      <div class="nav-menu" id="site-nav-menu">
+        <a class="page-home" href="index.html">首页</a>
+        <a href="whatsnew.html" aria-current="page">新功能</a>
+        <a href="pricing.html">定价</a>
+        <a href="https://docs.qundao.app/docs" target="_blank" rel="noopener noreferrer">文档</a>
+        <a href="https://github.com/xianglifei/archipelago-app" target="_blank" rel="noopener noreferrer">开源仓库</a>
+      </div>
       <a class="nav-cta" href="download.html">下载</a>
+      <label for="nav-toggle" class="nav-toggle" aria-label="展开或收起导航菜单">
+        <span class="nav-toggle-icon" aria-hidden="true"></span>
+      </label>
     </nav>
   </header>
 </div>

@@ -25,7 +25,7 @@ website/
 └── README.md
 ```
 
-「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。四页 header 导航与页脚布局共享同源 CSS 口径(wrap 1120/96、四页同源导航选择器),改导航样式须四页同步。导航六项(2026-12-03 起):首页/新功能/定价/文档(docs 外链)/开源仓库(GitHub 外链,插在文档与下载之间)/下载(nav-cta);外链均同窗口直跳,不加 target。窄屏防溢出:≤480px 收 padding 6px/min-width 0,≤340px 再收 padding 4px/字号 11px。
+「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。四页 header 导航与页脚布局共享同源 CSS 口径(wrap 1120/96、四页同源导航选择器),改导航样式须四页同步。导航六项(2026-12-03 起):首页/新功能/定价/文档(docs 外链)/开源仓库(GitHub 外链,插在文档与下载之间)/下载(nav-cta);2026-12-04 起两个外链统一 `target="_blank" rel="noopener noreferrer"` 新标签页打开并以 CSS `::after` 斜向上小箭头区分站内外;≤720px 窄屏采用纯 CSS 下拉菜单(零 JS,兼容 `script-src 'none'`),顶栏保留 Logo + 下载 + ☰ 按钮,其余 5 项收进毛玻璃下拉卡片。
 
 ## 本地预览
 
