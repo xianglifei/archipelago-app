@@ -188,10 +188,14 @@ function runWake(botId: string): void {
   if (!list || list.length === 0 || active.has(botId)) return
   const info = list.shift()
   if (!info) return
-  // 重试冷却未到:放回队首留给下一泵(30s 定时器到点会再泵)
-  if (info.notBefore !== undefined && info.notBefore > Date.now()) {
-    list.unshift(info)
-    return
+  // 重试冷却未到:放回队首并按剩余毫秒补定时(防 libuv setTimeout 提前 1ms 触发导致永久漏泵)
+  if (info.notBefore !== undefined) {
+    const remaining = info.notBefore - Date.now()
+    if (remaining > 0) {
+      list.unshift(info)
+      setTimeout(() => pumpQueues(botId), remaining)
+      return
+    }
   }
   // 任务会话出处(2026-11-06「新建任务」):任务里托人办事,回信转述回那个任务(上下文与岛主
   // 都在那里);任务已归档则回落单聊转述,不黑洞。任务线程里还有进行中回合时留队首,下轮泵再起
