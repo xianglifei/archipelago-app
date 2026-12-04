@@ -275,6 +275,48 @@ describe('记忆注入位置(批次②)', () => {
     // 验证整体长度受预算约束(含节标题与提示句留少量余量)
     expect(note.length).toBeLessThan(SHARED_MEMORY_BUDGET + OWN_MEMORY_BUDGET + 500)
   })
+
+  it('岛主档案存在未整理的 pending 观察(未满 5 条)时仍立即可见,消除知识更新盲窗', () => {
+    const ownerDir = join(DATA_ROOT, 'memory', 'owner')
+    mkdirSync(ownerDir, { recursive: true })
+    writeFileSync(
+      join(ownerDir, 'profile.json'),
+      JSON.stringify({
+        nextId: 2,
+        statements: [
+          {
+            id: 's1',
+            section: 'identity',
+            text: '岛主目前居住在北京',
+            sources: ['o1'],
+            firstSeen: '2026-10-01',
+            lastConfirmed: '2026-10-01'
+          }
+        ],
+        history: []
+      })
+    )
+    writeFileSync(
+      join(ownerDir, 'observations.json'),
+      JSON.stringify({
+        nextId: 3,
+        items: [
+          {
+            id: 'o2',
+            date: '2026-11-20',
+            botName: 'Momo',
+            text: '岛主刚搬去上海工作',
+            status: 'pending'
+          }
+        ]
+      })
+    )
+
+    const note = memoryNote(momo.id) ?? ''
+    expect(note).toContain('岛主目前居住在北京')
+    expect(note).toContain('近期新观察(待整理，与旧条冲突时以新为准):')
+    expect(note).toContain('[2026-11-20] 岛主刚搬去上海工作')
+  })
 })
 
 // ---- 群聊路径:源码契约静态锁(buildGroupTurnContext 未导出)----
