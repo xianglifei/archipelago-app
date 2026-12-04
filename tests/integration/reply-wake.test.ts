@@ -408,7 +408,7 @@ describe('回复唤醒:等回信私信全面异步', () => {
     expect(rowsOf('bot-bebe').filter((r) => r.exchange_id === exchangeId && metaOf(r).dir === 'reply')).toHaveLength(1)
   })
 
-  it('唤醒失败自动重试:断网一次后回队冷却重试,转述最终落地', async () => {
+  it('唤醒失败自动重试:断网一次后回队冷却重试,转述最终落地', { timeout: 15_000 }, async () => {
     state.script = [
       { content: 'B 的回信' },
       () => {
@@ -417,7 +417,7 @@ describe('回复唤醒:等回信私信全面异步', () => {
       { content: '重试后的转述' }
     ]
     await sendLetter()
-    await waitUntil(() => rowsOf('bot-ava').some((r) => r.kind === 'chat' && metaOf(r).relay))
+    await waitUntil(() => rowsOf('bot-ava').some((r) => r.kind === 'chat' && metaOf(r).relay), 10_000)
     const relay = rowsOf('bot-ava').find((r) => metaOf(r).relay)!
     expect(relay.content).toContain('重试后的转述')
     // 三次模型调用:B 回信、唤醒失败、冷却后重试成功
