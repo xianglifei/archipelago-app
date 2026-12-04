@@ -331,4 +331,61 @@ describe('P0-1 对话检索(chat-search-core)', () => {
     expect(ranged).not.toContain('发布前跑质量闸')
     rmSync(memDir, { recursive: true, force: true })
   })
+
+  it('长消息关键词居中截断 + message_id 展开完整原文 + 跨 Bot 权限隔离', () => {
+    addSession('s-momo-dm', 'bot-momo')
+    addSession('s-other-dm', 'bot-ava')
+    const padding = '这是一段很长的活动策划背景说明。'.repeat(55) // > 800 字
+    const longMsg = `${padding}最终敲定的红人营销预算为 $2,000 美元，分两期支付。${'后续执行细节略。'.repeat(20)}`
+    const msgId = addMsg('s-momo-dm', 'assistant', longMsg, '2026-10-20T10:00:00Z')
+    const secretId = addMsg('s-other-dm', 'user', '这是别的居民的机密私聊', '2026-10-20T11:00:00Z')
+
+    // 1. 关键词命中位于 800 字之后,居中截断应保留预算金额并提示可用 message_id 展开
+    const hit = searchOwnChat(db, 'bot-momo', '红人营销预算', 5, botNameOf)
+    expect(hit).toContain('$2,000')
+    expect(hit).toContain(`message_id="${msgId}"`)
+
+    // 2. 传入 message_id 可读取完整原文(不受 450 字截断限制)
+    const full = searchOwnChat(db, 'bot-momo', '', 5, botNameOf, { messageId: String(msgId) })
+    expect(full).toContain('完整原文')
+    expect(full).toContain('$2,000')
+    expect(full.length).toBeGreaterThan(800)
+
+    // 3. 跨 Bot 权限隔离:bot-momo 无法按 message_id 读 bot-ava 的私聊
+    const denied = searchOwnChat(db, 'bot-momo', '', 5, botNameOf, { messageId: String(secretId) })
+    expect(denied).toContain('没找到该消息记录')
+    expect(denied).not.toContain('机密私聊')
+  })
+
+  it('命中总数提示与 offset 翻页:超出单页 limit 时明确告知总数并支持翻页查看后续条目', () => {
+    addSession('s-momo-dm', 'bot-momo')
+    for (let i = 1; i <= 8; i++) {
+      addMsg(
+        's-momo-dm',
+        'user',
+        `二月博物馆打卡记录第 ${i} 次`,
+        `2026-02-${String(i).padStart(2, '0')}T10:00:00Z`
+      )
+    }
+
+    const page1 = searchOwnChat(db, 'bot-momo', '', 3, botNameOf, {
+      since: '2026-02-01',
+      until: '2026-02-28'
+    })
+    expect(page1).toContain('共匹配 8 条对话原文')
+    expect(page1).toContain('当前展示第 1~3 条')
+    expect(page1).toContain('offset=3')
+    expect(page1).toContain('第 1 次')
+    expect(page1).not.toContain('第 4 次')
+
+    const page2 = searchOwnChat(db, 'bot-momo', '', 3, botNameOf, {
+      since: '2026-02-01',
+      until: '2026-02-28',
+      offset: 3
+    })
+    expect(page2).toContain('当前展示第 4~6 条')
+    expect(page2).toContain('offset=6')
+    expect(page2).toContain('第 4 次')
+    expect(page2).not.toContain('第 1 次')
+  })
 })

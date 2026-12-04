@@ -495,14 +495,16 @@ const READ_OWN_CHAT: BotToolSpec = {
   function: {
     name: 'read_own_chat',
     description:
-      '全文检索你自己过往的聊天原文、压缩阶段事件摘要以及被折叠或归档的长期记忆条目(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(优先 AND 组合,无结果自动降级 OR 部分词匹配)、中文短词检索以及按时间范围(since/until)拉取阶段事件概览与原文;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」 / 记忆笔记 / 记忆归档):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。首次未命中时,可换同义词/上位词或拆成 1~2 个核心词重试;细节必须以检索结果为准,不许凭印象编造。',
+      '全文检索你自己过往的聊天原文、压缩阶段事件摘要以及被折叠或归档的长期记忆条目(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(优先 AND 组合,无结果自动降级 OR 部分词匹配)、中文短词检索以及按时间范围(since/until)拉取阶段事件概览与原文;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」 / 记忆笔记 / 记忆归档):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。若某条命中提示长消息已截断,可传 message_id 读取完整原文;若命中数超过单页 limit,可传 offset 翻页。检索词请与历史对话的语言保持一致;首次未命中时,可换同义词/上位词或拆成 1~2 个核心词重试;细节必须以检索结果为准,不许凭印象编造。',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '搜索关键词(可选;若提供了 since/until 可留空以按时间段浏览)' },
+        query: { type: 'string', description: '搜索关键词(可选;若提供了 since/until 或 message_id 可留空)' },
         since: { type: 'string', description: '可选:起始日期(含),格式 YYYY-MM-DD(如 2026-11-01)' },
         until: { type: 'string', description: '可选:截止日期(含),格式 YYYY-MM-DD(如 2026-11-15)' },
-        limit: { type: 'number', description: '返回条数,默认 5,最多 10' }
+        limit: { type: 'number', description: '返回条数,默认 5,最多 10' },
+        offset: { type: 'number', description: '可选:翻页偏移量(从 0 开始),用于查看后续命中' },
+        message_id: { type: 'string', description: '可选:展开指定编号的单条完整原文(如 "123" 或群消息 "g45")' }
       },
       required: []
     }
@@ -1769,6 +1771,8 @@ export async function executeTool(
 
   if (name === 'read_own_chat') {
     const limit = Math.min(Math.max(Number(args.limit ?? 5) || 5, 1), 10)
+    const offset = typeof args.offset === 'number' && Number.isFinite(args.offset) ? Math.max(0, Math.floor(args.offset)) : 0
+    const messageId = typeof args.message_id === 'string' ? args.message_id : undefined
     const botNames = new Map(listBots().map((b) => [b.id, b.name]))
     const since = typeof args.since === 'string' ? args.since : undefined
     const until = typeof args.until === 'string' ? args.until : undefined
@@ -1784,7 +1788,7 @@ export async function executeTool(
       String(args.query ?? ''),
       limit,
       (id) => botNames.get(id) ?? '居民',
-      { since, until, memoryDir }
+      { since, until, offset, messageId, memoryDir }
     )
   }
 
