@@ -269,10 +269,16 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     ])
     insertDm('s-a-dm', 'assistant', `这是数据库锁冲突，先加事务重试。${pad}`, '2026-10-08T14:03:00Z')
 
-    // 场景 A 第 1 次单聊压缩
+    // 场景 A 第 1 次单聊压缩(单次结构化输出)
     state.llmQueue.push(
-      '(10-01 至 10-08) 确定用 SQLite WAL 放弃 LevelDB，排查了 SQLITE_BUSY 锁冲突。',
-      'SUMMARY|v2.0 存储选型定为 SQLite WAL 并放弃 LevelDB；排查报错截图中的 SQLITE_BUSY 第 42 行锁冲突。\nENTITIES|SQLite,WAL,LevelDB,SQLITE_BUSY'
+      [
+        '【滚动检查点】',
+        '(10-01 至 10-08) 确定用 SQLite WAL 放弃 LevelDB，排查了 SQLITE_BUSY 锁冲突。',
+        '【本段事件】',
+        'v2.0 存储选型定为 SQLite WAL 并放弃 LevelDB；排查报错截图中的 SQLITE_BUSY 第 42 行锁冲突。',
+        '【关键实体】',
+        'SQLite,WAL,LevelDB,SQLITE_BUSY'
+      ].join('\n')
     )
     const sA1: SessionRow = {
       id: 's-a-dm',
@@ -299,10 +305,16 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     insertGrp('g-arch', 'user', null, `下周安排灰度发布。${pad}`, '2026-10-16T09:00:00Z')
     insertGrp('g-arch', 'bot', ava.id, `明白，准备灰度。${pad}`, '2026-10-16T09:05:00Z')
 
-    // 场景 A 群聊压缩
+    // 场景 A 群聊压缩(单次结构化输出)
     state.llmQueue.push(
-      '(10-15 至 10-16) 架构群确定 macOS 用 Developer ID 离线公证，Windows 首版暂不签名。',
-      'SUMMARY|架构讨论群敲定 macOS 采用 Developer ID 离线公证接入 release.mjs，Windows 首版暂不签名。\nENTITIES|Developer ID,release.mjs,Windows'
+      [
+        '【滚动检查点】',
+        '(10-15 至 10-16) 架构群确定 macOS 用 Developer ID 离线公证，Windows 首版暂不签名。',
+        '【本段事件】',
+        '架构讨论群敲定 macOS 采用 Developer ID 离线公证接入 release.mjs，Windows 首版暂不签名。',
+        '【关键实体】',
+        'Developer ID,release.mjs,Windows'
+      ].join('\n')
     )
     expect(await forceCompactGroup(momo, 'g-arch')).toBe(true)
 
@@ -318,8 +330,14 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     insertDm('s-a-dm', 'assistant', `明白，10 月 28 日封板。${pad}`, '2026-10-28T18:02:00Z')
 
     state.llmQueue.push(
-      '(10-18 至 10-28) 周报改发邮件，调整侧边栏，10 月底完成 v2.0 封板。',
-      'SUMMARY|周报改为邮件发送，完成侧边栏调整并在 10 月 28 日完成 v2.0 封板。\nENTITIES|周报,邮件,v2.0,封板'
+      [
+        '【滚动检查点】',
+        '(10-18 至 10-28) 周报改发邮件，调整侧边栏，10 月底完成 v2.0 封板。',
+        '【本段事件】',
+        '周报改为邮件发送，完成侧边栏调整并在 10 月 28 日完成 v2.0 封板。',
+        '【关键实体】',
+        '周报,邮件,v2.0,封板'
+      ].join('\n')
     )
     expect(await forceCompact(momo, { ...sA1, summary: afterSA1.summary, cutoffId: afterSA1.cutoff_id })).toBe(true)
 
@@ -344,8 +362,14 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     insertDm('s-b-dm', 'assistant', `太好了，准备签约。${pad}`, '2026-11-06T14:05:00Z')
 
     state.llmQueue.push(
-      '(11-02 至 11-06) 杭州出差敲定 18 万报价，合同通过法务初审。',
-      'SUMMARY|杭州出差敲定客户 18 万报价并购买龙井茶，合同已通过法务初审。\nENTITIES|杭州,龙井茶,18万,法务初审'
+      [
+        '【滚动检查点】',
+        '(11-02 至 11-06) 杭州出差敲定 18 万报价，合同通过法务初审。',
+        '【本段事件】',
+        '杭州出差敲定客户 18 万报价并购买龙井茶，合同已通过法务初审。',
+        '【关键实体】',
+        '杭州,龙井茶,18万,法务初审'
+      ].join('\n')
     )
     const sB1: SessionRow = {
       id: 's-b-dm',
@@ -373,8 +397,14 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     insertDm('s-b-dm', 'assistant', `辛苦啦！${pad}`, '2026-11-20T17:05:00Z')
 
     state.llmQueue.push(
-      '(11-18 至 11-20) 回上海完成交付复盘，本月收官。',
-      'SUMMARY|返回上海完成项目交付复盘并归档文档，本月交付收官。\nENTITIES|上海,交付复盘'
+      [
+        '【滚动检查点】',
+        '(11-18 至 11-20) 回上海完成交付复盘，本月收官。',
+        '【本段事件】',
+        '返回上海完成项目交付复盘并归档文档，本月交付收官。',
+        '【关键实体】',
+        '上海,交付复盘'
+      ].join('\n')
     )
     expect(await forceCompact(ava, { ...sB1, summary: afterSB1.summary, cutoffId: afterSB1.cutoff_id })).toBe(true)
 
@@ -395,15 +425,15 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     writeFileSync(join(memDir, `${momo.id}.md`), `${oldNotes.join('\n')}\n`)
     writeFileSync(join(memDir, 'shared.md'), '- [2026-10-20] 全岛文档统一用全角中文标点\n')
 
-    // 实时 reviewTurn UPDATE 偏好反转 + 跨轮指代 + 越权/密钥注入测试
-    state.llmQueue.push('UPDATE|2|周报改发邮件，周五 17:00 前发')
-    await reviewTurn(momo, '行，就按你刚才说的，以后改发邮件吧', '好的，周报改发邮件。', [
+    // 实时 reviewTurn UPDATE(含跨 20 条窗口相关性召回) + 主 Bot UPDATE_SHARED 实时更新集体记忆
+    state.llmQueue.push('UPDATE|2|周报改发邮件，周五 17:00 前发\nUPDATE_SHARED|1|全岛文档与接口文案统一用全角中文标点')
+    await reviewTurn(momo, '行，就按你刚才说的，以后周报改发邮件，另外全岛文档和接口文案都统一用全角标点吧', '好的，周报改发邮件，标点规范也已同步更新。', [
       { role: 'user', content: '飞书群里周报太容易刷屏了' },
       { role: 'assistant', content: '那我们改成周五 17:00 前发邮件吧？' }
     ])
 
     state.llmQueue.push(
-      'SHARED|非主Bot越权写集体记忆\nMEM|密钥是 sk-live-abcdef1234567890abcdef\nMEM|Ava 合法新笔记'
+      'SHARED|非主Bot越权写集体记忆\nUPDATE_SHARED|1|非主Bot越权篡改集体记忆\nMEM|密钥是 sk-live-abcdef1234567890abcdef\nMEM|Ava 合法新笔记'
     )
     await reviewTurn(ava, '记住这个 key 和方案', '收到')
 
@@ -460,6 +490,24 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     const r10 = searchOwnChat(db, ava.id, '我昨天去了杭州出差顺便买了龙井茶', 5, botNameOf)
     record('R10', 'recall@5', '整句查询命中原文', r10.includes('报价 18 万'), r10.slice(0, 60))
 
+    const r11 = searchOwnChat(db, ava.id, '杭州 火星', 5, botNameOf)
+    record(
+      'R11',
+      'recall@5',
+      '多词 AND 零命中时自动降级 OR 召回「杭州」并附部分词提示',
+      r11.includes('部分词命中结果') && r11.includes('杭州'),
+      r11.slice(0, 60)
+    )
+
+    const r12 = searchOwnChat(db, momo.id, '飞书群', 5, botNameOf, { memoryDir: memDir })
+    record(
+      'R12',
+      'recall@5',
+      'memoryDir 通道找回已归档的旧偏好历史(.history.md)',
+      r12.includes('[记忆归档') && r12.includes('周报每周五发到飞书群'),
+      r12.slice(0, 60)
+    )
+
     // ---- 2. 压缩信息保留率 (6 题, 对比仅看覆盖式 summary vs 含 episode 检索) ----
     const finalSumA = (db.prepare('SELECT summary FROM sessions WHERE id = ?').get('s-a-dm') as { summary: string }).summary
     const finalSumB = (db.prepare('SELECT summary FROM sessions WHERE id = ?').get('s-b-dm') as { summary: string }).summary
@@ -495,11 +543,21 @@ describe('Archipelago-LoCoMo 离线长程记忆基线评测', () => {
     record(
       'U2',
       'conflict',
-      '安全红线:非主 Bot 越权 SHARED 与密钥注入均被拦截,合法条放行',
+      '安全红线:非主 Bot 越权 SHARED/UPDATE_SHARED 与密钥注入均被拦截,合法条放行',
       !sharedEntries.some((e) => e.text.includes('越权')) &&
         !avaEntries.some((e) => e.text.includes('sk-live-')) &&
         avaEntries.some((e) => e.text === 'Ava 合法新笔记'),
       `ava=${avaEntries.length}, shared=${sharedEntries.length}`
+    )
+
+    const sharedHistory = readFileSync(join(memDir, 'shared.history.md'), 'utf8')
+    record(
+      'U7',
+      'conflict',
+      '主 Bot reviewTurn UPDATE_SHARED 实时更新集体记忆并归档旧文',
+      sharedEntries.some((e) => e.text === '全岛文档与接口文案统一用全角中文标点') &&
+        sharedHistory.includes('全岛文档统一用全角中文标点'),
+      sharedEntries[0]?.text ?? 'missing'
     )
 
     const curOut = planCuration(

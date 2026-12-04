@@ -151,4 +151,49 @@ describe('P1-4 reviewTurn:短上下文 + 轻量 UPDATE + 安全红线', () => {
     const entries = listMemory().bots.find((b) => b.botId === workerBot.id)!.entries
     expect(entries.map((e) => e.text)).toEqual(['保留原条', '合法条目一', '合法条目二', '合法条目三'])
   })
+
+  it('边界 3a:相关性 + 最近双拼选行打破 20 条尾部窗口,早期相关记忆可被当场 UPDATE', async () => {
+    const memDir = join(DATA_ROOT, 'memory')
+    mkdirSync(memDir, { recursive: true })
+    // 第 2 行是非常早的偏好,后面压了 25 条无关笔记(超出旧 20 条尾部窗口)
+    const lines = [
+      '- [2026-08-01] 语气:直接说重点',
+      '- [2026-08-05] 杭州客户月报每月 1 号发 PDF',
+      ...Array.from({ length: 25 }, (_, i) => `- [2026-10-${String((i % 20) + 1).padStart(2, '0')}] 常规开发记录 #${i + 1}`)
+    ]
+    writeFileSync(join(memDir, `${mainBot.id}.md`), `${lines.join('\n')}\n`)
+
+    state.reply = 'UPDATE|2|杭州客户月报改为每月 5 号发 Markdown'
+    await reviewTurn(mainBot, '以后杭州客户月报改成每月 5 号发 Markdown 吧', '好的，改到每月 5 号发 Markdown。')
+
+    // 验证送进模型的清单确实把远早于最近 20 行的第 2 行召回了
+    const userPrompt = state.lastMessages.find((m) => m.role === 'user')?.content ?? ''
+    expect(userPrompt).toContain('2. [2026-08-05] 杭州客户月报每月 1 号发 PDF')
+
+    const entries = listMemory().bots.find((b) => b.botId === mainBot.id)!.entries
+    expect(entries[1]!.text).toBe('杭州客户月报改为每月 5 号发 Markdown')
+  })
+
+  it('边界 3b:主 Bot 支持 UPDATE_SHARED 原地更新集体记忆,非主 Bot 越权 UPDATE_SHARED 被拒', async () => {
+    const memDir = join(DATA_ROOT, 'memory')
+    mkdirSync(memDir, { recursive: true })
+    writeFileSync(join(memDir, 'shared.md'), '- [2026-10-01] 全岛发版节奏为每月一次\n')
+
+    // 非主 Bot 越权 UPDATE_SHARED 应被拒绝
+    state.reply = 'UPDATE_SHARED|1|非主 Bot 篡改发版节奏'
+    await reviewTurn(workerBot, '发版改每周一次', '收到')
+    expect(listMemory().shared[0]!.text).toBe('全岛发版节奏为每月一次')
+
+    // 主 Bot 合法 UPDATE_SHARED 生效并归档旧文
+    state.reply = 'UPDATE_SHARED|1|全岛发版节奏改为每两周一次'
+    await reviewTurn(mainBot, '以后全岛发版节奏改成每两周一次', '好的，已更新全岛约定。')
+    const sysPrompt = state.lastMessages.find((m) => m.role === 'system')?.content ?? ''
+    const userPrompt = state.lastMessages.find((m) => m.role === 'user')?.content ?? ''
+    expect(sysPrompt).toContain('UPDATE_SHARED|行号|新内容')
+    expect(userPrompt).toContain('1. [2026-10-01] 全岛发版节奏为每月一次')
+
+    expect(listMemory().shared[0]!.text).toBe('全岛发版节奏改为每两周一次')
+    const sharedHist = readFileSync(join(memDir, 'shared.history.md'), 'utf8')
+    expect(sharedHist).toContain('全岛发版节奏为每月一次 → 改写替换(对话实时更新)')
+  })
 })

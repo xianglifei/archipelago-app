@@ -2,6 +2,8 @@
 // 验证 Intl.Segmenter 预分词 + ≤2 字中文 LIKE 兜底 + 多词 AND + 群聊检索 + 邻近上下文 + 450 字截断 + 旧库迁移回填。
 // 特别包含「杭州搜不到」老 bug 的完整复现与迁移后修复验证。
 import { beforeEach, describe, expect, it } from 'vitest'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import {
   CHAT_SEARCH_CLIP,
@@ -274,5 +276,59 @@ describe('P0-1 对话检索(chat-search-core)', () => {
     expect(
       searchOwnChat(db, 'bot-momo', '', 5, botNameOf, { since: '2026-11-20', until: '2026-11-01' })
     ).toContain('since 不能晚于 until')
+  })
+
+  it('边界 1:多词 AND 零命中时自动降级到 OR 部分词匹配,3 词及以上须至少命中 2 词防泛词串台', () => {
+    addSession('s-or', 'bot-momo')
+    addMsg('s-or', 'user', '明年杭州分部薪资预算上调', '2026-11-10T09:00:00Z')
+    addMsg('s-or', 'user', '在杭州开了架构评审会并签了合同', '2026-11-11T09:00:00Z')
+
+    // 3 词查询「杭州 评审 火星」:AND 零命中 → OR 降级,要求至少命中 2 词,
+    // 故命中「杭州+评审」的 #2 返回,仅命中 1 个泛词「杭州」的无关薪资 #1 被过滤
+    const res = searchOwnChat(db, 'bot-momo', '杭州 评审 火星', 5, botNameOf)
+    expect(res).toContain('以下为部分词命中结果')
+    expect(res).toContain('若与当前问题无关请直接忽略')
+    expect(res).toContain('架构评审会')
+    expect(res).not.toContain('[#1 ·')
+
+    // 4 词查询「火星 殖民 计划 预算」:仅命中单个泛词「预算」(< 2 词)应直接返回无结果,防串台泄露
+    const noisy = searchOwnChat(db, 'bot-momo', '火星 殖民 计划 预算', 5, botNameOf)
+    expect(noisy).toBe('没找到相关记录,可以换一组关键词或调整时间范围再试。')
+  })
+
+  it('边界 2:memoryDir 纳入检索,可找回被预算折叠的手写记忆与历史归档并支持时间过滤', () => {
+    const memDir = '/tmp/qd-chat-search-mem'
+    rmSync(memDir, { recursive: true, force: true })
+    mkdirSync(memDir, { recursive: true })
+    writeFileSync(
+      join(memDir, 'bot-momo.md'),
+      '- [2026-09-12] 岛主手写约定：客户合同模板统一存放在法务云盘\n- [2026-11-18] 最新工作笔记：发布前跑质量闸\n'
+    )
+    writeFileSync(join(memDir, 'shared.md'), '- [2026-10-05] 全岛统一使用 UTC+8 本地时间汇报\n')
+    writeFileSync(
+      join(memDir, 'bot-momo.history.md'),
+      '- [2026-10-18] 周报每周五发飞书群 → 改写替换(对话实时更新)\n'
+    )
+
+    // 无任何聊天原文,仅凭记忆文件即可命中
+    const hitPrivate = searchOwnChat(db, 'bot-momo', '法务云盘', 5, botNameOf, { memoryDir: memDir })
+    expect(hitPrivate).toContain('[记忆笔记 · 2026-09-12 · 私有记忆]')
+    expect(hitPrivate).toContain('法务云盘')
+
+    const hitShared = searchOwnChat(db, 'bot-momo', 'UTC+8', 5, botNameOf, { memoryDir: memDir })
+    expect(hitShared).toContain('[记忆笔记 · 2026-10-05 · 集体记忆]')
+
+    const hitArchive = searchOwnChat(db, 'bot-momo', '飞书群', 5, botNameOf, { memoryDir: memDir })
+    expect(hitArchive).toContain('[记忆归档 · 2026-10-18 · 私有归档]')
+
+    // 时间过滤对记忆同样生效
+    const ranged = searchOwnChat(db, 'bot-momo', '', 5, botNameOf, {
+      since: '2026-09-01',
+      until: '2026-09-30',
+      memoryDir: memDir
+    })
+    expect(ranged).toContain('法务云盘')
+    expect(ranged).not.toContain('发布前跑质量闸')
+    rmSync(memDir, { recursive: true, force: true })
   })
 })

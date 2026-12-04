@@ -8,6 +8,7 @@ import type { Bot, OfficialSkillCard } from '@shared/types'
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   replies: [] as string[],
+  callCount: 0,
   catalog: { revision: 1, skills: [] as OfficialSkillCard[] }
 }))
 
@@ -45,15 +46,18 @@ vi.mock('../../src/main/official-catalog', () => ({
   officialResolve: () => null
 }))
 vi.mock('../../src/main/llm', () => ({
-  chatOnce: vi.fn(async () => ({
-    content: state.replies.shift() ?? '默认摘要',
-    finishReason: 'stop'
-  })),
+  chatOnce: vi.fn(async () => {
+    state.callCount++
+    return {
+      content: state.replies.shift() ?? '默认摘要',
+      finishReason: 'stop'
+    }
+  }),
   llmContentChars: (c: unknown) => (typeof c === 'string' ? c.length : JSON.stringify(c).length),
   llmCredentials: () => ({ baseUrl: 'https://llm.invalid', apiKey: 'synthetic-key' })
 }))
 
-import { forceCompact, forceCompactGroup } from '../../src/main/steward'
+import { forceCompact, forceCompactGroup, parseCompactionOutput } from '../../src/main/steward'
 import { migrateChatFts, migrateEpisodesFts, searchOwnChat } from '../../src/main/chat-search-core'
 import { SKILLS_DDL } from '../../src/main/skills-core'
 import { MCP_DDL } from '../../src/main/mcp-core'
@@ -131,6 +135,7 @@ function freshDb(): Database.Database {
 beforeEach(() => {
   state.db = freshDb()
   state.replies = []
+  state.callCount = 0
 })
 
 describe('P1-5 分段事件日志(session_episodes)', () => {
@@ -155,10 +160,16 @@ describe('P1-5 分段事件日志(session_episodes)', () => {
         .run(sessionId, role, content, ts, 'chat')
     }
 
-    // 第 1 次压缩:先出检查点 summary,再出独立 episode
+    // 第 1 次压缩:单次结构化输出同时产出检查点 summary 与独立 episode
     state.replies = [
-      '(11-01 至 11-02) 确定本地存储使用 SQLite WAL 与 FTS5。',
-      'SUMMARY|架构立项：确定本地存储使用 SQLite WAL 方案并放弃 LevelDB，检索采用 FTS5。\nENTITIES|SQLite,WAL,LevelDB,FTS5'
+      [
+        '【滚动检查点】',
+        '(11-01 至 11-02) 确定本地存储使用 SQLite WAL 与 FTS5。',
+        '【本段事件】',
+        '架构立项：确定本地存储使用 SQLite WAL 方案并放弃 LevelDB，检索采用 FTS5。',
+        '【关键实体】',
+        'SQLite,WAL,LevelDB,FTS5'
+      ].join('\n')
     ]
     const session1: SessionRow = {
       id: sessionId,
@@ -171,6 +182,7 @@ describe('P1-5 分段事件日志(session_episodes)', () => {
       updatedAt: NOW
     }
     expect(await forceCompact(momo, session1)).toBe(true)
+    expect(state.callCount).toBe(1)
 
     // 读取推进后的 session 行
     const after1 = db.prepare('SELECT summary, cutoff_id FROM sessions WHERE id = ?').get(sessionId) as {
@@ -192,13 +204,20 @@ describe('P1-5 分段事件日志(session_episodes)', () => {
         .run(sessionId, role, content, ts, 'chat')
     }
 
-    // 第 2 次压缩:故意让新 summary 覆盖掉早期 LevelDB 里程碑细节
+    // 第 2 次压缩:故意让新 summary 覆盖掉早期 LevelDB 里程碑细节(仍是单次 LLM 调用)
     state.replies = [
-      '(11-15 至 11-18) 官网上线 Cloudflare Pages (qundao.app)，准备发版。',
-      'SUMMARY|发版与官网：官网部署到 Cloudflare Pages (qundao.app)，发版前执行能力门禁。\nENTITIES|Cloudflare Pages,qundao.app,能力门禁'
+      [
+        '【滚动检查点】',
+        '(11-15 至 11-18) 官网上线 Cloudflare Pages (qundao.app)，准备发版。',
+        '【本段事件】',
+        '发版与官网：官网部署到 Cloudflare Pages (qundao.app)，发版前执行能力门禁。',
+        '【关键实体】',
+        'Cloudflare Pages,qundao.app,能力门禁'
+      ].join('\n')
     ]
     const session2: SessionRow = { ...session1, summary: after1.summary, cutoffId: after1.cutoff_id }
     expect(await forceCompact(momo, session2)).toBe(true)
+    expect(state.callCount).toBe(2)
 
     // 验证 sessions.summary 已不再包含早期 LevelDB 里程碑
     const finalSession = db.prepare('SELECT summary FROM sessions WHERE id = ?').get(sessionId) as { summary: string }
@@ -237,10 +256,17 @@ describe('P1-5 分段事件日志(session_episodes)', () => {
     }
 
     state.replies = [
-      '(11-10) 群内敲定插件市场方案。',
-      'SUMMARY|架构群敲定插件市场首版接入规范。\nENTITIES|插件市场,架构群'
+      [
+        '【滚动检查点】',
+        '(11-10) 群内敲定插件市场方案。',
+        '【本段事件】',
+        '架构群敲定插件市场首版接入规范。',
+        '【关键实体】',
+        '插件市场,架构群'
+      ].join('\n')
     ]
     expect(await forceCompactGroup(momo, 'g-1')).toBe(true)
+    expect(state.callCount).toBe(1)
 
     const memberHit = searchOwnChat(db, momo.id, '插件市场', 5, () => 'Momo')
     expect(memberHit).toContain('[事件摘要 #e1')
@@ -256,5 +282,12 @@ describe('P1-5 分段事件日志(session_episodes)', () => {
     migrateEpisodesFts(db)
     const count = (db.prepare('SELECT COUNT(*) AS c FROM session_episodes').get() as { c: number }).c
     expect(count).toBe(0)
+  })
+
+  it('边界 5 降级解析:模型未输出分段标记时自动退回纯文本检查点并复用为事件摘要', () => {
+    const fallback = parseCompactionOutput('(11-01 至 11-05) 纯文本摘要无分段标记。')
+    expect(fallback.summary).toBe('(11-01 至 11-05) 纯文本摘要无分段标记。')
+    expect(fallback.episodeSummary).toBe('(11-01 至 11-05) 纯文本摘要无分段标记。')
+    expect(fallback.entities).toBe('')
   })
 })

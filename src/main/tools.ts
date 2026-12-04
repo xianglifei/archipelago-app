@@ -63,6 +63,7 @@ import {
 } from './skills'
 import { editFileTool, findFilesTool, listDirTool, readFileTool, resolveBotPath, searchFilesTool, writeFileTool } from './fs-tools'
 import { searchOwnChat } from './chat-search-core'
+import { requireDataRoot } from './paths'
 import { runCommandTool, shellInfo } from './shell'
 import { bindTaskWorkdir, previewBind } from './task-workdir'
 import type { TaskExecBase } from './task-threads'
@@ -494,7 +495,7 @@ const READ_OWN_CHAT: BotToolSpec = {
   function: {
     name: 'read_own_chat',
     description:
-      '全文检索你自己过往的聊天原文与压缩阶段事件摘要(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(AND 组合)、中文短词检索以及按时间范围(since/until)拉取阶段事件概览与原文;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。需要回忆具体细节或回顾某段时间发生的事时调用;细节必须以检索结果为准,不许凭印象编造。',
+      '全文检索你自己过往的聊天原文、压缩阶段事件摘要以及被折叠或归档的长期记忆条目(包括已被上下文压缩掉的历史)。能搜到你与岛主的全部会话——单聊、每个任务会话以及你参与过的群聊,支持多关键词空格分隔(优先 AND 组合,无结果自动降级 OR 部分词匹配)、中文短词检索以及按时间范围(since/until)拉取阶段事件概览与原文;每条命中附带前后邻近上下文并标注出处(单聊 / 任务「名」 / 群聊「名」 / 记忆笔记 / 记忆归档):引用时如实注明来自哪段对话,不要把别的任务或群聊里的话当成当前对话说过的。首次未命中时,可换同义词/上位词或拆成 1~2 个核心词重试;细节必须以检索结果为准,不许凭印象编造。',
     parameters: {
       type: 'object',
       properties: {
@@ -1771,13 +1772,19 @@ export async function executeTool(
     const botNames = new Map(listBots().map((b) => [b.id, b.name]))
     const since = typeof args.since === 'string' ? args.since : undefined
     const until = typeof args.until === 'string' ? args.until : undefined
+    let memoryDir: string | undefined
+    try {
+      memoryDir = path.join(requireDataRoot(), 'memory')
+    } catch {
+      memoryDir = undefined
+    }
     return searchOwnChat(
       getDb(),
       caller.id,
       String(args.query ?? ''),
       limit,
       (id) => botNames.get(id) ?? '居民',
-      { since, until }
+      { since, until, memoryDir }
     )
   }
 
