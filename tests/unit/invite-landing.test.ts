@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error website/invite-landing.js 是纯 JS Worker,无类型声明(tsconfig.test 未开 allowJs)
 import landing from '../../website/invite-landing'
 
-// B6 回归(2026-11-12 终审发现):sea 非 2xx(5xx/网关错误)此前会静默落到「已过期」对用户说谎;
+// B6 回归(2026-11-12 终审发现):sea 非 2xx(5xx/网关错误等)此前会静默落到「已过期」对用户说谎;
 // 修复后任何非 ok/异常/畸形 JSON 都走「服务暂不可用」诚实态。sea 对无效码/过期码的预期应答是
 // 200+found:false(cloud/src/post.ts /post/invites/landing),非 ok 全部不是预期路径。
 const FOUND_BODY = JSON.stringify({
@@ -14,19 +14,22 @@ function jsonResponse(status: number, body: string) {
   return new Response(body, { status })
 }
 
-describe('invite-landing Worker 五态', () => {
+describe('invite-landing Worker 五态与中英双语', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('有效码:渲染岛主名/邀请码/复制按钮', async () => {
+  it('有效码(默认中文):渲染岛主名/邀请码/复制按钮', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
     const out = await landing.fetch(new Request('https://qundao.app/i/ABC234'))
     const html = await out.text()
     expect(out.status).toBe(200)
+    expect(out.headers.get('vary')).toContain('Accept-Language')
+    expect(html).toContain('<html lang="zh-CN">')
     expect(html).toContain('海岸岛')
     expect(html).toContain('岛主 阿青')
     expect(html).toContain('复制邀请码')
+    expect(html).toContain('?lang=en')
   })
 
   it('200 但 found:false(无效/过期码):显「邀请函已过期」', async () => {
@@ -62,5 +65,75 @@ describe('invite-landing Worker 五态', () => {
   it('非 /i/<code> 路径:404 交还 static assets 管线', async () => {
     const out = await landing.fetch(new Request('https://qundao.app/download'))
     expect(out.status).toBe(404)
+  })
+
+  it('Accept-Language 英文优先时渲染英文邀请页', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+    const req = new Request('https://qundao.app/i/ABC234', {
+      headers: { 'accept-language': 'en-US,en;q=0.9,zh-CN;q=0.8' },
+    })
+    const html = await (await landing.fetch(req)).text()
+    expect(html).toContain('<html lang="en">')
+    expect(html).toContain('invites you to join Archipelago')
+    expect(html).toContain('Copy Invite Code')
+    expect(html).toContain('https://qundao.app/en/download.html')
+    expect(html).toContain('?lang=zh')
+  })
+
+  it('Accept-Language 中文优先时保持中文邀请页', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+    const req = new Request('https://qundao.app/i/ABC234', {
+      headers: { 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8' },
+    })
+    const html = await (await landing.fetch(req)).text()
+    expect(html).toContain('<html lang="zh-CN">')
+    expect(html).toContain('复制邀请码')
+  })
+
+  it('Cookie qd_lang=en 覆盖中文 Accept-Language', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+    const req = new Request('https://qundao.app/i/ABC234', {
+      headers: {
+        'accept-language': 'zh-CN,zh;q=0.9',
+        cookie: 'qd_lang=en',
+      },
+    })
+    const html = await (await landing.fetch(req)).text()
+    expect(html).toContain('<html lang="en">')
+    expect(html).toContain('Copy Invite Code')
+  })
+
+  it('?lang=en 与 ?lang=zh 手动切换并下发 qd_lang Cookie', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+
+    const resEn = await landing.fetch(
+      new Request('https://qundao.app/i/ABC234?lang=en', {
+        headers: { 'accept-language': 'zh-CN' },
+      }),
+    )
+    expect(resEn.headers.get('set-cookie')).toContain('qd_lang=en')
+    expect(await resEn.text()).toContain('Copy Invite Code')
+
+    const resZh = await landing.fetch(
+      new Request('https://qundao.app/i/ABC234?lang=zh', {
+        headers: { 'accept-language': 'en-US', cookie: 'qd_lang=en' },
+      }),
+    )
+    expect(resZh.headers.get('set-cookie')).toContain('qd_lang=zh')
+    expect(await resZh.text()).toContain('复制邀请码')
+  })
+
+  it('英文版过期与服务不可用态', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, JSON.stringify({ ok: true, data: { found: false } }))))
+    const expiredHtml = await (
+      await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'en-US' } }))
+    ).text()
+    expect(expiredHtml).toContain('Invitation Expired')
+
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(503, 'unavailable')))
+    const unreachHtml = await (
+      await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'en-US' } }))
+    ).text()
+    expect(unreachHtml).toContain('Invitation Unavailable')
   })
 })

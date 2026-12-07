@@ -3,12 +3,12 @@
 // 做三件事:
 //   1. 确定最新正式版 DMG 直链(--url 优先;否则按 package.json 版本从更新源推导),HEAD 探活——
 //      不允许把官网下载按钮指向 404
-//   2. 把 website/download.html 的 Mac 下载按钮 href 指到该直链,并同步按钮下方状态行的
-//      版本号标注「v<版本> · Apple Silicon」(版本从 DMG 文件名解析,Windows 先占号时也比
-//      package.json 权威);设计稿激活态标记已在,若设计稿重建把按钮还原成「待配置」态,
-//      这里会响亮报错并给出恢复指引
-//   3. 组装 website/.site/(index.html/download.html/whatsnew.html/_headers)并 wrangler deploy,
-//      部署后按域探活(见第 6 节口径)并校验线上下载页已含目标直链、新功能页已上最新内容
+//   2. 把 website/download.html 与 website/en/download.html 的 Mac 下载按钮 href 指到该直链,
+//      并同步按钮下方状态行的版本号标注「v<版本> · Apple Silicon」(版本从 DMG 文件名解析,
+//      Windows 先占号时也比 package.json 权威);设计稿激活态标记已在,若设计稿重建把按钮
+//      还原成「待配置」态,这里会响亮报错并给出恢复指引
+//   3. 组装 website/.site/(中英文四页/_headers/assets/invite-hero.webp)并 wrangler deploy,
+//      部署后按域探活(见第 6 节口径)并校验线上中英文下载页已含目标直链、新功能页与定价页已上最新内容
 //
 // 用法:
 //   npm run website:deploy                      # 按 package.json 版本推导直链
@@ -89,9 +89,7 @@ console.log(`· 目标下载直链:${dmgUrl}`)
 if (codeAny(dmgUrl) !== '200') fail(`DMG 直链探活失败(非 200):${dmgUrl}——不允许把官网指向不可下载的地址`)
 console.log('✓ 直链探活 200')
 
-// ---- 3. 同步下载按钮 href + 状态行版本号 ----
-const dlPath = path.join(siteDir, 'download.html')
-const html = fs.readFileSync(dlPath, 'utf8')
+// ---- 3. 同步下载按钮 href + 状态行版本号(中英文两份下载页同步) ----
 const dmgName = dmgUrl.split('/').pop() ?? ''
 const verMatch = dmgName.match(/^Archipelago-(.+)-arm64\.dmg$/)
 if (!verMatch) fail(`无法从 DMG 文件名解析版本号:${dmgName}(期望 Archipelago-<版本>-arm64.dmg)`)
@@ -99,39 +97,49 @@ const macVersion = verMatch[1]
 const macStatusLabel = `v${macVersion} · Apple Silicon`
 const anchorRe = /(<a class="download-action" href=")[^"]+(" aria-describedby="mac-status">)/
 const statusRe = /(<p id="mac-status" class="availability">)[^<]*(<\/p>)/
-if (!anchorRe.test(html)) {
-  fail(
-    'website/download.html 里找不到激活态 Mac 下载按钮(<a class="download-action" href=…>)。' +
-      '多半是设计稿重建(build_site.py)把按钮还原成了「待配置」disabled 态——' +
-// (视觉定稿激活态标记已在 download.html;若被还原为「待配置」disabled 态,按上方报错恢复后重试。原设计归档在内部设计库,不在本公开仓。)
-      '状态行文字随意恢复,本脚本会自动重写为「v<版本> · Apple Silicon」。'
-  )
-}
-if (!statusRe.test(html)) {
-  fail('website/download.html 里找不到 Mac 状态行(<p id="mac-status" class="availability">)——检查 download.html 结构是否被改动。')
-}
-if (process.argv.includes('--no-write')) {
-  console.log('已指定 --no-write,跳过写入(要求当前 href 已是目标直链、状态行已是最新版本号)')
-  if (!html.includes(dmgUrl)) fail(`--no-write 但当前 href 不是目标直链 ${dmgUrl}`)
-  if (!html.includes(macStatusLabel)) fail(`--no-write 但 Mac 状态行不是「${macStatusLabel}」`)
-} else {
-  const next = html
-    .replace(anchorRe, `$1${dmgUrl}$2`)
-    .replace(statusRe, `$1${macStatusLabel}$2`)
-  if (next !== html) {
-    fs.writeFileSync(dlPath, next)
-    console.log('✓ 下载按钮 href 与状态行版本号已更新并写回 website/download.html(记得随收尾提交)')
+const dlTargets = ['download.html', 'en/download.html']
+
+for (const relPath of dlTargets) {
+  const dlPath = path.join(siteDir, relPath)
+  const html = fs.readFileSync(dlPath, 'utf8')
+  if (!anchorRe.test(html)) {
+    fail(
+      `website/${relPath} 里找不到激活态 Mac 下载按钮(<a class="download-action" href=…>)。` +
+        '多半是设计稿重建(build_site.py)把按钮还原成了「待配置」disabled 态——' +
+        // (视觉定稿激活态标记已在 download.html;若被还原为「待配置」disabled 态,按上方报错恢复后重试。原设计归档在内部设计库,不在本公开仓。)
+        '状态行文字随意恢复,本脚本会自动重写为「v<版本> · Apple Silicon」。'
+    )
+  }
+  if (!statusRe.test(html)) {
+    fail(`website/${relPath} 里找不到 Mac 状态行(<p id="mac-status" class="availability">)——检查文件结构是否被改动。`)
+  }
+  if (process.argv.includes('--no-write')) {
+    console.log(`已指定 --no-write,跳过写入 website/${relPath}(要求当前 href 已是目标直链、状态行已是最新版本号)`)
+    if (!html.includes(dmgUrl)) fail(`--no-write 但 website/${relPath} 当前 href 不是目标直链 ${dmgUrl}`)
+    if (!html.includes(macStatusLabel)) fail(`--no-write 但 website/${relPath} Mac 状态行不是「${macStatusLabel}」`)
   } else {
-    console.log('· 下载按钮 href 与状态行版本号已是最新,无需改动')
+    const next = html
+      .replace(anchorRe, `$1${dmgUrl}$2`)
+      .replace(statusRe, `$1${macStatusLabel}$2`)
+    if (next !== html) {
+      fs.writeFileSync(dlPath, next)
+      console.log(`✓ 下载按钮 href 与状态行版本号已更新并写回 website/${relPath}(记得随收尾提交)`)
+    } else {
+      console.log(`· website/${relPath} 下载按钮 href 与状态行版本号已是最新,无需改动`)
+    }
   }
 }
 
-// ---- 4. 组装部署目录(三页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
+// ---- 4. 组装部署目录(中英文四页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
 //      whatsnew-archive.html 档案页刻意不上线——「更多版本历史」入口隐藏期,线上不可达) ----
 fs.rmSync(stageDir, { recursive: true, force: true })
 fs.mkdirSync(stageDir)
+fs.mkdirSync(path.join(stageDir, 'en'))
 for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', '_headers', 'invite-hero.webp']) {
   fs.copyFileSync(path.join(siteDir, name), path.join(stageDir, name))
+}
+for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html']) {
+  fs.copyFileSync(path.join(siteDir, 'en', name), path.join(stageDir, 'en', name))
 }
 // 图片资源目录(2026-11-05 起三页图片外置,scripts/website-extract-assets.mjs 维护)
 fs.cpSync(path.join(siteDir, 'assets'), path.join(stageDir, 'assets'), { recursive: true })
@@ -147,7 +155,17 @@ if (r.status !== 0) fail('wrangler deploy 失败(website/wrangler.jsonc:assets=w
 // 页面(apex/www/下载页):必须 200(任何通道)。
 // sea/api/usage:对齐 cloud postflight 口径——拿到非 5xx 的 HTTP 响应即算活(根路径 404 是 worker 正常应答);
 // 它们不通=存量域受影响,必须立即回查 cloud。
-const pages = ['https://qundao.app/', 'https://qundao.app/pricing', 'https://qundao.app/download', 'https://qundao.app/whatsnew', 'https://www.qundao.app/']
+const pages = [
+  'https://qundao.app/',
+  'https://qundao.app/pricing',
+  'https://qundao.app/download',
+  'https://qundao.app/whatsnew',
+  'https://qundao.app/en/',
+  'https://qundao.app/en/pricing',
+  'https://qundao.app/en/download',
+  'https://qundao.app/en/whatsnew',
+  'https://www.qundao.app/',
+]
 const siblings = ['https://sea.qundao.app/', 'https://api.qundao.app/', 'https://usage.qundao.app/']
 function pageOk(u) {
   return codeAny(u) === '200'
@@ -176,4 +194,11 @@ const servedWn = fetchAny('https://qundao.app/whatsnew') || fetchAny('https://ww
 if (!servedWn.includes('新功能')) fail('线上 whatsnew 页未包含「新功能」内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
 const servedPricing = fetchAny('https://qundao.app/pricing') || fetchAny('https://www.qundao.app/pricing.html')
 if (!servedPricing.includes('免费上岛，按需补给')) fail('线上 pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 全通,定价页已上线,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
+const servedEnDl = fetchAny('https://qundao.app/en/download') || fetchAny('https://www.qundao.app/en/download.html')
+if (!servedEnDl.includes(dmgUrl)) fail('线上 en/download.html 未包含目标直链(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+if (!servedEnDl.includes(macStatusLabel)) fail(`线上 en/download.html 未包含 Mac 版本号标注「${macStatusLabel}」(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+const servedEnWn = fetchAny('https://qundao.app/en/whatsnew') || fetchAny('https://www.qundao.app/en/whatsnew.html')
+if (!servedEnWn.includes("What's New")) fail("线上 en/whatsnew 页未包含「What's New」内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)")
+const servedEnPricing = fetchAny('https://qundao.app/en/pricing') || fetchAny('https://www.qundao.app/en/pricing.html')
+if (!servedEnPricing.includes('Free to start, top up as you go')) fail('线上 en/pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 中英文全通,定价页已上线,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
