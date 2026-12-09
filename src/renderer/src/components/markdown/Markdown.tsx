@@ -10,6 +10,7 @@ import { remarkAutolinkLocalPaths } from './autolinkLocalPaths'
 import { classifyMarkdownImageSrc } from '@shared/markdown-image-core'
 import { isLocalPathText, resolveWorkspacePath } from '@shared/md-autolink-core'
 import { openFileSmart } from '../../utils/open-file'
+import { ArtifactSourceContext } from '../../utils/artifact-source'
 import { copyText } from '../../utils/clipboard'
 import { useTranslation } from '../../i18n'
 
@@ -107,6 +108,7 @@ function decodeHref(raw: string): string {
 // 路径打不开);无工作区基准又解析不了的相对 .md 路径还原纯文本,不产死链
 function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   const workspaceBase = useContext(WorkspaceBaseContext)
+  const artifactSource = useContext(ArtifactSourceContext)
   const rawHref = decodeHref(href ?? '')
   const local = classifyMarkdownImageSrc(rawHref)
   const relative = local.kind === 'unsupported' && rawHref ? isLocalPathText(rawHref) : null
@@ -118,7 +120,7 @@ function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
         title={target}
         onClick={(e) => {
           e.preventDefault()
-          void openFileSmart(target)
+          void openFileSmart(target, artifactSource)
         }}
       >
         {children}

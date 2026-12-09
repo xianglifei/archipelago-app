@@ -14,6 +14,7 @@ import { getBot, listBots } from './bots'
 import { getDb, nowIso } from './store'
 import { OFFICIAL_CREATOR_ID, currentCatalog } from './official-catalog'
 import {
+  officialCardContent,
   officialPromptLines,
   pickLearnable,
   resolveByName,
@@ -386,6 +387,7 @@ export function deleteIslandSkill(skillId: number): void {
 
 /** 精选推荐「安装即复制」(需求 §3):把目录卡复制进本岛 skills 表(origin=official,
  *  creator=OFFICIAL_CREATOR_ID),不自动装给任何居民——居民经「安装到…」或 install_skill 学。
+ *  优先采用给居民看的 instruction 落库(为空回退 detail);
  *  重名(岛上已有同名活卡,含此前复制过又没删净的)抛人话错误;成功返回新卡 id */
 export function installOfficialCopy(card: OfficialSkillCard): number {
   const dup = getDb()
@@ -394,10 +396,11 @@ export function installOfficialCopy(card: OfficialSkillCard): number {
   if (dup) {
     throw new Error(`岛上已有叫「${card.name}」的技能。若是精选推荐装来的旧复制,先在「岛上的技能」里删除它再重新装。`)
   }
+  const content = officialCardContent(card)
   const invalid = validateSkillDraft({
     name: card.name,
     description: card.description,
-    content: card.detail
+    content
   })
   if (invalid) throw new Error(`官方目录的「${card.name}」数据不合规:${invalid}`)
   const ts = nowIso()
@@ -406,11 +409,11 @@ export function installOfficialCopy(card: OfficialSkillCard): number {
       `INSERT INTO skills (name, description, content, creator_bot_id, status, version, created_at, updated_at, origin)
        VALUES (?, ?, ?, ?, 'active', 1, ?, ?, 'official')`
     )
-    .run(card.name, card.description, card.detail, OFFICIAL_CREATOR_ID, ts, ts)
+    .run(card.name, card.description, content, OFFICIAL_CREATOR_ID, ts, ts)
   const id = Number(info.lastInsertRowid)
   getDb()
     .prepare('INSERT INTO skill_revisions (skill_id, version, description, content, created_at) VALUES (?, 1, ?, ?, ?)')
-    .run(id, card.description, card.detail, ts)
+    .run(id, card.description, content, ts)
   return id
 }
 

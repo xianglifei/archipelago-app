@@ -3,9 +3,10 @@
 import { isMarkdownPath } from '@shared/md-reader-core'
 import { isImagePath } from '@shared/img-viewer-core'
 import { isArtifactPath } from '@shared/artifact-core'
+import type { ArtifactSource } from '@shared/types'
 import { api } from '../api'
 
-export async function openFileSmart(path: string): Promise<string> {
+export async function openFileSmart(path: string, source?: ArtifactSource | null): Promise<string> {
   if (isMarkdownPath(path)) {
     await api.mdReaderOpen(path)
     return ''
@@ -15,7 +16,7 @@ export async function openFileSmart(path: string): Promise<string> {
     return ''
   }
   if (isArtifactPath(path)) {
-    await api.artifactViewerOpen({ mode: 'file', path })
+    await api.artifactViewerOpen({ mode: 'file', path, ...(source ? { source } : {}) })
     return ''
   }
   return api.openPath(path)

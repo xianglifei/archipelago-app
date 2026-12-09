@@ -18,7 +18,7 @@ import { webFetch, webSearch } from './web'
 import { requestApproval } from './approval'
 import { residentListContacts, residentReadMailbox, residentSendLetter } from './post'
 import { audit } from './audit'
-import { resolveByName, skillCardText, validateSkillDraft } from './skills-core'
+import { officialCardContent, resolveByName, skillCardText, validateSkillDraft } from './skills-core'
 import {
   archiveImportedAssets,
   createImportedSkill,
@@ -1637,7 +1637,7 @@ export async function executeTool(
             toolName: 'install_skill',
             title: `学会技能:${official.name}`,
             detail: skillCardText(
-              { name: official.name, description: official.description, content: official.detail },
+              { name: official.name, description: official.description, content: officialCardContent(official) },
               '精选推荐'
             ),
             reason: '这是精选推荐目录里的技能,装上就会照着做,内容请岛主过目'
@@ -1979,7 +1979,18 @@ export async function executeTool(
       deps.artifactOut.title = title
       deps.artifactOut.summary = summary
     }
-    syncOpenArtifactIfPresent({ path: resolved, title, summary })
+    const groupId = deps.chat?.startsWith('group:') ? deps.chat.slice('group:'.length) : undefined
+    syncOpenArtifactIfPresent({
+      path: resolved,
+      title,
+      summary,
+      source: {
+        botId: caller.id,
+        botName: caller.name,
+        ...(deps.threadId ? { threadId: deps.threadId } : {}),
+        ...(groupId ? { groupId } : {})
+      }
+    })
     return `已呈递作品「${title}」(${kind.toUpperCase()}):${resolved}`
   }
 

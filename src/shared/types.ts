@@ -230,10 +230,34 @@ export type MdTextReadResult =
       detail?: string
     }
 
+/** Artifact 作品来源会话上下文(2026-12-08 Artifacts 2.0):从预览窗发回批注/修错指令时定位目标会话 */
+export interface ArtifactSource {
+  botId: string
+  botName: string
+  /** 任务会话标识;缺省且无 groupId 时路由至居民单聊 */
+  threadId?: string
+  /** 群聊标识;存在时路由至对应群聊并 @botName */
+  groupId?: string
+}
+
 /** Artifact 独立预览窗打开入参:支持本地文件与对话内联代码块两种入口 */
 export type ArtifactOpenInput =
-  | { mode: 'file'; path: string; title?: string; summary?: string }
-  | { mode: 'inline'; kind: import('./artifact-core').ArtifactKind; code: string; title?: string }
+  | { mode: 'file'; path: string; title?: string; summary?: string; source?: ArtifactSource }
+  | { mode: 'inline'; kind: import('./artifact-core').ArtifactKind; code: string; title?: string; source?: ArtifactSource }
+
+/** Artifact 预览窗回传居民修改/修复报错入参 */
+export interface ArtifactFeedbackInput {
+  source: ArtifactSource
+  title: string
+  kind: import('./artifact-core').ArtifactKind
+  path?: string
+  comments?: import('./artifact-core').ArtifactComment[]
+  runtimeError?: import('./artifact-core').ArtifactRuntimeError
+}
+
+export type ArtifactFeedbackResult =
+  | { ok: true }
+  | { ok: false; reason: 'forbidden' | 'empty' | 'no-main-window' | 'target-missing' | 'busy' }
 
 /** Artifact 独立预览窗读本机源码结果 */
 export type ArtifactReadResult =
@@ -729,7 +753,9 @@ export interface IslandSkillDetail {
 }
 
 /** 精选推荐目录条目(云端 catalog 下发;seed 兜底同构)。
- *  detail=技能详情(用户向大白话,一栏两用:装进岛后居民读到的也是它);
+ *  detail=用户向大白话介绍(弹窗展示);instruction=给居民(Agent)看的执行与环境准备手册(可选,
+ *  落库时优先写入 skills.content,为空回退 detail 向下兼容);setupPrompt=安装后一键启动准备对话时的
+ *  开场白(可选,为空走客户端默认模板);
  *  icon 为客户端图标白名单内的 lucide 名(渲染端兜底 Sparkles);color 为品牌图标前景色。
  *  2026-11-06 MCP 连接器:transport 非空=连接器模板卡(与技能卡在精选推荐同货架混排,
  *  用户侧零新概念);configTemplate 为 http/stdio 配置 JSON,密钥用 {{中文占位}},
@@ -740,6 +766,10 @@ export interface OfficialSkillCard {
   section: string
   description: string
   detail: string
+  /** 给居民看的执行与环境准备手册(<= 10000 字);落库时优先写入 skills.content */
+  instruction?: string
+  /** 安装后一键引导居民准备环境时发送的自定义提示词 */
+  setupPrompt?: string
   url: string
   icon: string
   color: string
@@ -1175,6 +1205,8 @@ export interface RendererApi {
   artifactViewerOpenExternal(url: string): Promise<void>
   /** Artifact 预览窗导出文件(PNG/SVG,弹系统保存对话框) */
   artifactViewerExport(input: ArtifactExportInput): Promise<ArtifactExportResult>
+  /** Artifact 预览窗把批注或运行时报错发回来源居民会话(仅预览窗 webContents 可调) */
+  artifactViewerSendFeedback(input: ArtifactFeedbackInput): Promise<ArtifactFeedbackResult>
   /** 在系统文件管理器中打开该居民的工作区目录(不存在先建);返回错误文案,空串 = 成功 */
   workspaceOpen(botId: string): Promise<string>
   /** 侧栏「已隐藏的对话」:被隐藏会话的居民 id 列表 */

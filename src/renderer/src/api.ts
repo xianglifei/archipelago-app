@@ -20,7 +20,8 @@ import type {
   MdReaderLoadEvent,
   ImgViewerLoadEvent,
   ArtifactViewerLoadEvent,
-  ArtifactViewerReloadEvent
+  ArtifactViewerReloadEvent,
+  ArtifactViewerFeedbackSettledEvent
 } from '@shared/ipc-channels'
 
 export const api = window.archipelago
@@ -167,6 +168,11 @@ export function onArtifactViewerLoad(cb: (e: ArtifactViewerLoadEvent) => void): 
 /** Artifact 预览窗热更新通知(2026-12-03):payload=ArtifactViewerReloadEvent */
 export function onArtifactViewerReload(cb: (e: ArtifactViewerReloadEvent) => void): () => void {
   return api.on(EV.ArtifactViewerReload, (d) => cb(d as ArtifactViewerReloadEvent))
+}
+
+/** Artifact 预览窗发回的修改回合结束通知(2026-12-08):payload=ArtifactViewerFeedbackSettledEvent */
+export function onArtifactViewerFeedbackSettled(cb: (e: ArtifactViewerFeedbackSettledEvent) => void): () => void {
+  return api.on(EV.ArtifactViewerFeedbackSettled, (d) => cb(d as ArtifactViewerFeedbackSettledEvent))
 }
 
 export function onAuthChanged(cb: (e: AuthChangedEvent) => void): () => void {

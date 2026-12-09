@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import type {
   ApprovalMeta,
+  ArtifactSource,
   Bot,
   ChatMessage,
   ExchangeDetail,
@@ -53,6 +54,7 @@ import {
   shouldShowTimeDivider
 } from '../utils/time'
 import { openFileSmart } from '../utils/open-file'
+import { ArtifactSourceContext } from '../utils/artifact-source'
 import ResidentAvatar from './ResidentAvatar'
 import Composer, { UserAttachments, filesFromDataTransfer, useAttachmentIntake } from './Composer'
 import { Markdown, WorkspaceBaseContext } from './markdown/Markdown'
@@ -105,7 +107,9 @@ export default function ChatView({
   residents,
   onOpenProfile,
   onRecharge,
-  onOpenModelSource
+  onOpenModelSource,
+  pendingPrompt,
+  onConsumePendingPrompt
 }: {
   bot: Bot
   /** 任务会话模式(2026-11-06「新建任务」):历史/发送/事件按线程路由,头部与空态换任务口径;
@@ -118,6 +122,9 @@ export default function ChatView({
   onRecharge?: () => void
   /** 错误条「去设置换 Key」:跳设置 → 岛务 → 模型来源(2026-11-13 BYOK) */
   onOpenModelSource?: () => void
+  /** 技能中心「装给 TA 并准备环境」等跨视图直达引导消息(仅单聊消费) */
+  pendingPrompt?: { id: number; text: string } | null
+  onConsumePendingPrompt?: (id: number) => void
 }) {
   const { t } = useTranslation()
   const taskId = task?.id
@@ -125,13 +132,21 @@ export default function ChatView({
 
   // 群岛通道余额(0.9):驱动输入框上方预警条与发送置灰;<200 且 >0 提示、≤0 置灰
   const [balance, setBalance] = useState<number | null>(null)
+  const [balanceReady, setBalanceReady] = useState(false)
+  const [historyReady, setHistoryReady] = useState(false)
   const refreshCredits = (): Promise<void> =>
     api
       .creditsGet()
       .then((snap) => setBalance(snap.balanceMilli))
       .catch(() => setBalance(null))
   useEffect(() => {
-    void refreshCredits()
+    let alive = true
+    void refreshCredits().finally(() => {
+      if (alive) setBalanceReady(true)
+    })
+    return () => {
+      alive = false
+    }
   }, [])
 
   // 回合过程默认折叠/展开(2026-11-08 设置项):挂载即拉(登录守卫内),运行签挂载瞬间读缓存
@@ -171,6 +186,7 @@ export default function ChatView({
   const pinnedRef = useRef(true)
   // 终结事件序号(Done/Stopped/Error 各递增一次):chatHistory 快照里的 turnActive 只在「快照之后没发生终结」时才可信
   const turnSeqRef = useRef(0)
+  const consumedPromptIdRef = useRef<number | null>(null)
 
   // 切回群岛通道:不弹二次确认(逃生路径不该再多一步),切完用 info 条说明恢复积分计费
   async function switchBackToRelay(): Promise<void> {
@@ -226,6 +242,7 @@ export default function ChatView({
 
   useEffect(() => {
     let disposed = false
+    setHistoryReady(false)
     pinnedRef.current = true
     // 事件路由(2026-11-06「新建任务」):任务视图只吃带本线程 threadId 的事件,
     // 单聊视图只吃不带 threadId 的事件——同一居民的单聊与任务并行时流互不串门
@@ -325,6 +342,9 @@ export default function ChatView({
         if (result.turnActive) setBusy(true)
       })
       .catch((err) => console.error(err))
+      .finally(() => {
+        if (!disposed) setHistoryReady(true)
+      })
     return () => {
       disposed = true
       offs.forEach((off) => off())
@@ -332,6 +352,39 @@ export default function ChatView({
     // t 入依赖:语言切换后重挂事件,不足额积分等错误文案不再停留在旧语言;
     // byok 入依赖:切档后重挂事件,401 的人话/逃生按钮口径跟着新通道走
   }, [bot.id, taskId, t, byok])
+
+  // 技能中心等跨视图直达的引导消息:等历史(含 busy 真态)和余额拉完再消费,兼容 StrictMode 双挂载
+  useEffect(() => {
+    if (taskId || !pendingPrompt || !historyReady || (!byok && !balanceReady)) return
+    if (consumedPromptIdRef.current === pendingPrompt.id) return
+    consumedPromptIdRef.current = pendingPrompt.id
+    onConsumePendingPrompt?.(pendingPrompt.id)
+    const text = pendingPrompt.text.trim()
+    if (!text) return
+    if (busy) {
+      setInput((cur) => (cur.trim() === '' ? text : cur))
+      return
+    }
+    if (!byok && balance !== null && balance <= 0) {
+      setInput((cur) => (cur.trim() === '' ? text : cur))
+      setErrorCode(undefined)
+      setError(t('chat.errExhausted'))
+      return
+    }
+    setError(null)
+    setNotice(null)
+    setBusy(true)
+    setStreamText('')
+    setStreamReasoning('')
+    setStreamActive(false)
+    pinnedRef.current = true
+    void api.chatSend(bot.id, text).catch((err) => {
+      setInput((cur) => (cur.trim() === '' ? text : cur))
+      setErrorCode(undefined)
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    })
+  }, [taskId, pendingPrompt, historyReady, byok, balanceReady, balance, busy, bot.id, onConsumePendingPrompt, t])
 
   // 消息/流式内容变化时,吸底才跟随;直接设 scrollTop(不惊动祖先滚动容器),绘制前执行不闪跳
   useLayoutEffect(() => {
@@ -448,7 +501,12 @@ export default function ChatView({
   const mdPathBase = taskId
     ? (task?.wtState === 'ready' && task?.wtPath) || task?.workdirPath || bot.workspacePath
     : bot.workspacePath
+  const artifactSource = useMemo<ArtifactSource>(
+    () => ({ botId: bot.id, botName: bot.name, ...(taskId ? { threadId: taskId } : {}) }),
+    [bot.id, bot.name, taskId]
+  )
   return (
+    <ArtifactSourceContext.Provider value={artifactSource}>
     <WorkspaceBaseContext.Provider value={mdPathBase}>
     <div
       className="chat"
@@ -766,6 +824,7 @@ export default function ChatView({
       {openExchange && <ExchangeModal exchangeId={openExchange} onClose={() => setOpenExchange(null)} />}
     </div>
     </WorkspaceBaseContext.Provider>
+    </ArtifactSourceContext.Provider>
   )
 }
 

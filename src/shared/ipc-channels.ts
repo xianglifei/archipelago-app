@@ -67,6 +67,8 @@ export const IPC = {
   ArtifactViewerOpenExternal: 'arch:artifact-viewer:open-external',
   /** Artifact 预览窗导出 PNG/SVG */
   ArtifactViewerExport: 'arch:artifact-viewer:export',
+  /** Artifact 预览窗回传批注/修错给来源居民 */
+  ArtifactViewerSendFeedback: 'arch:artifact-viewer:send-feedback',
   WorkspaceOpen: 'arch:workspace:open',
   HiddenDmsGet: 'arch:hidden-dms:get',
   HiddenDmsSet: 'arch:hidden-dms:set',
@@ -236,7 +238,9 @@ export const EV = {
   /** Artifact 预览窗加载/切换作品(文件或临时代码片段);payload=ArtifactViewerLoadEvent */
   ArtifactViewerLoad: 'ev:artifact-viewer:load',
   /** Artifact 预览窗热更新通知(文件被外部/居民修改);payload=ArtifactViewerReloadEvent */
-  ArtifactViewerReload: 'ev:artifact-viewer:reload'
+  ArtifactViewerReload: 'ev:artifact-viewer:reload',
+  /** Artifact 预览窗发回修改/修复回合已结束通知;payload=ArtifactViewerFeedbackSettledEvent */
+  ArtifactViewerFeedbackSettled: 'ev:artifact-viewer:feedback-settled'
 } as const
 
 /** 阅读器窗口加载事件:主进程 openMdReader 下发(窗口已就绪直发;首开未就绪先排队,did-finish-load 后补发) */
@@ -251,12 +255,30 @@ export interface ImgViewerLoadEvent {
 
 /** Artifact 预览窗加载事件:文件模式由窗口经 ArtifactViewerRead 拉取源码,内联模式直接带 code */
 export type ArtifactViewerLoadEvent =
-  | { mode: 'file'; path: string; kind: import('./artifact-core').ArtifactKind; title?: string; summary?: string }
-  | { mode: 'inline'; kind: import('./artifact-core').ArtifactKind; code: string; title?: string }
+  | {
+      mode: 'file'
+      path: string
+      kind: import('./artifact-core').ArtifactKind
+      title?: string
+      summary?: string
+      source?: import('./types').ArtifactSource
+    }
+  | {
+      mode: 'inline'
+      kind: import('./artifact-core').ArtifactKind
+      code: string
+      title?: string
+      source?: import('./types').ArtifactSource
+    }
 
 /** Artifact 预览窗文件热更新事件 */
 export interface ArtifactViewerReloadEvent {
   path: string
+}
+
+/** Artifact 预览窗发回的修改回合结束事件 */
+export interface ArtifactViewerFeedbackSettledEvent {
+  botId: string
 }
 
 export interface ChatSyncEvent {
@@ -267,6 +289,8 @@ export interface FocusBotEvent {
   botId: string
   /** 任务会话的审批卡点击通知时带上(2026-11-06 新建任务):切到任务视图而非居民单聊 */
   threadId?: string
+  /** 群聊作品反馈回传时带上(2026-12-08 Artifacts 2.0):切到对应群聊 */
+  groupId?: string
 }
 
 // 任务会话回合(2026-11-06「新建任务」):单聊事件带 threadId=发生在任务会话里,缺省=普通单聊;

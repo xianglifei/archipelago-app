@@ -98,6 +98,18 @@ export function resolveByName<T extends SkillLike>(list: T[], name: string): Res
   return { missing: true }
 }
 
+/** 官方目录卡落库正文解析:优先采用给居民看的 instruction(环境/安装/执行手册),
+ *  未提供或全空白时回退用户向 detail(旧卡 100% 向下兼容)。
+ *  若提供了上游 url 且正文尚未包含该链接,在不超出正文上限的前提下附带一行来源地址 */
+export function officialCardContent(card: { detail: string; instruction?: string; url?: string }): string {
+  const ins = typeof card.instruction === 'string' ? card.instruction.trim() : ''
+  const base = ins.length > 0 ? ins : card.detail
+  const url = typeof card.url === 'string' ? card.url.trim() : ''
+  if (!url || !base || base.includes(url)) return base
+  const suffix = `\n\n来源:${url}`
+  return base.length + suffix.length <= SKILL_CONTENT_MAX ? `${base}${suffix}` : base
+}
+
 /** 审批卡上的整张卡(创建/更新/安装共用一个格式,岛主看到的就是落库的) */
 export function skillCardText(draft: SkillDraft, creator?: string): string {
   const creatorLine = creator ? `创建者:${creator}\n` : ''

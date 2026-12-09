@@ -11,12 +11,14 @@ import {
   MessageCircle,
   Music2,
   Plane,
+  RefreshCw,
   Sparkles,
   Utensils,
   Video,
   X
 } from 'lucide-react'
 import type {
+  Bot,
   ConnectorDetail,
   IslandConnectorSummary,
   IslandSkillDetail,
@@ -37,6 +39,12 @@ import { useTranslation } from '../i18n'
 // 用户侧全程不出现「连接器/MCP/协议」字样。
 
 type Tab = 'official' | 'island'
+
+interface ResidentItem {
+  id: string
+  name: string
+  isMain: boolean
+}
 
 /** 岛上清单统一行(技能卡 + 连接器混排) */
 type IslandRow = { kind: 'skill'; s: IslandSkillSummary } | { kind: 'conn'; c: IslandConnectorSummary }
@@ -121,19 +129,24 @@ function ModalDesc({ text }: { text: string }) {
 
 /** 官方卡详情浮窗(第五~七轮定稿样式)。
  *  连接器卡(transport 非空)点「安装」先取模板占位符:有则进入填 Key 步(占位符名即输入框标签),
- *  无则直接装;填写信息只在岛主本机。技能卡安装路径原样不动 */
+ *  无则直接装;填写信息只在岛主本机。
+ *  普通技能卡(非连接器)点「安装」展开选居民面板(默认预选主居民),支持「装给 TA 并准备环境」或「仅装进岛上」 */
 function OfficialModal({
   card,
   installed,
   busy,
+  residents,
   onInstallSkill,
+  onInstallAndSetup,
   onInstallConnector,
   onClose
 }: {
   card: OfficialSkillCard
   installed: boolean
   busy: boolean
+  residents: ResidentItem[]
   onInstallSkill: () => void
+  onInstallAndSetup: (botIds: string[]) => void
   onInstallConnector: (values: Record<string, string>) => void
   onClose: () => void
 }) {
@@ -141,16 +154,45 @@ function OfficialModal({
   const isConnector = card.transport === 'http' || card.transport === 'stdio'
   const [placeholders, setPlaceholders] = useState<string[] | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [selectedBotIds, setSelectedBotIds] = useState<Set<string>>(new Set())
   useEffect(() => {
     setPlaceholders(null)
     setValues({})
+    setSetupOpen(false)
+    setSelectedBotIds(new Set())
   }, [card.name])
   const isRepo = card.url.includes('github.com')
   // 显示层不改写内容:去协议头与结尾斜杠,单行截断(前缀完整、尾部省略)交给 CSS
   const displayUrl = card.url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  const toggleResident = (botId: string): void => {
+    setSelectedBotIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(botId)) next.delete(botId)
+      else next.add(botId)
+      return next
+    })
+  }
+  const confirmSetup = (): void => {
+    const selected = residents.filter((r) => selectedBotIds.has(r.id))
+    const ordered = [...selected.filter((r) => r.isMain), ...selected.filter((r) => !r.isMain)].map((r) => r.id)
+    if (ordered.length > 0) onInstallAndSetup(ordered)
+  }
   const install = (): void => {
     if (!isConnector) {
-      onInstallSkill()
+      if (residents.length === 0) {
+        onInstallSkill()
+        return
+      }
+      if (!setupOpen) {
+        if (selectedBotIds.size === 0) {
+          const def = residents.find((r) => r.isMain)?.id ?? residents[0]?.id
+          if (def) setSelectedBotIds(new Set([def]))
+        }
+        setSetupOpen(true)
+        return
+      }
+      setSetupOpen(false)
       return
     }
     if (placeholders === null) {
@@ -185,12 +227,51 @@ function OfficialModal({
               t('skills.installing')
             ) : placeholders !== null ? (
               t('skills.mcpConfirmInstall')
+            ) : !isConnector && setupOpen ? (
+              t('skills.cancelInstall')
             ) : (
               t('skills.install')
             )}
           </button>
         </div>
         <ModalDesc text={card.description} />
+        {!isConnector && setupOpen && !installed && (
+          <div className="skc-mblock skc-setup-box">
+            <div className="skc-mlabel">{t('skills.setupStepTitle')}</div>
+            <p className="skc-keyhint">{t('skills.setupStepHint')}</p>
+            <div className="skc-setup-residents">
+              {residents.map((res) => {
+                const checked = selectedBotIds.has(res.id)
+                return (
+                  <button
+                    key={res.id}
+                    type="button"
+                    aria-pressed={checked}
+                    className={`skc-res-chip ${checked ? 'selected' : ''}`}
+                    onClick={() => toggleResident(res.id)}
+                  >
+                    <span className="skc-res-check">{checked && <Check size={11} />}</span>
+                    <span>{res.name}</span>
+                    {res.isMain && <span className="skc-res-badge">{t('skills.mainResidentTag')}</span>}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="skc-setup-actions">
+              <button
+                type="button"
+                className="skc-setup-primary"
+                disabled={busy || selectedBotIds.size === 0}
+                onClick={confirmSetup}
+              >
+                {t('skills.installAndSetup')}
+              </button>
+              <button type="button" className="skc-setup-secondary" disabled={busy} onClick={onInstallSkill}>
+                {t('skills.installOnlyIsland')}
+              </button>
+            </div>
+          </div>
+        )}
         {placeholders !== null && (
           <div className="skc-mblock">
             <div className="skc-mlabel">{t('skills.mcpKeyStepTitle')}</div>
@@ -223,15 +304,22 @@ function OfficialModal({
   )
 }
 
-export default function SkillCenter() {
+export default function SkillCenter({
+  bots,
+  onStartSetup
+}: {
+  bots?: Bot[]
+  onStartSetup?: (botId: string, prompt: string) => void
+} = {}) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('official')
   const [catalog, setCatalog] = useState<OfficialCatalogData | null>(null)
   const [islands, setIslands] = useState<IslandSkillSummary[]>([])
   const [connectors, setConnectors] = useState<IslandConnectorSummary[]>([])
-  const [residents, setResidents] = useState<{ id: string; name: string }[]>([])
+  const [fallbackResidents, setFallbackResidents] = useState<ResidentItem[]>([])
   const [modalCard, setModalCard] = useState<OfficialSkillCard | null>(null)
   const [installBusy, setInstallBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   // 详情按 id 各存一份:展开允许多行同时开,单槽会被后展开的顶掉、先展开的永卡「加载中」
   const [skillDetails, setSkillDetails] = useState<Map<number, IslandSkillDetail>>(new Map())
   const [connDetails, setConnDetails] = useState<Map<string, ConnectorDetail>>(new Map())
@@ -240,6 +328,11 @@ export default function SkillCenter() {
   const [deleteArmed, setDeleteArmed] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const residents = useMemo<ResidentItem[]>(
+    () => (bots ? bots.map((b) => ({ id: b.id, name: b.name, isMain: b.isMain })) : fallbackResidents),
+    [bots, fallbackResidents]
+  )
 
   const say = useCallback((msg: string) => {
     setToast(msg)
@@ -253,16 +346,37 @@ export default function SkillCenter() {
     void api.skillsCatalog().then(setCatalog).catch(() => setCatalog(null))
   }, [say])
 
+  const refreshCatalogNow = async (): Promise<void> => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const data = await api.skillsCatalog(true)
+      setCatalog(data)
+      say(t('skills.catalogRefreshed'))
+      api.skillsCenterList().then(setIslands).catch(() => {})
+      api.mcpList().then(setConnectors).catch(() => {})
+    } catch (e) {
+      say(e instanceof Error ? e.message : String(e))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   useEffect(() => {
     refresh()
-    api.botsList().then((bots) => setResidents(bots.map((b) => ({ id: b.id, name: b.name })))).catch(() => {})
+    if (!bots) {
+      api
+        .botsList()
+        .then((list) => setFallbackResidents(list.map((b) => ({ id: b.id, name: b.name, isMain: b.isMain }))))
+        .catch(() => {})
+    }
     const offSkills = onSkillsChanged(() => refresh())
     const offConn = onConnectorsChanged(() => refresh())
     return () => {
       offSkills()
       offConn()
     }
-  }, [refresh])
+  }, [refresh, bots])
 
   /** 官方货架「已装」标记:技能复制卡按名对账,连接器按目录名对账 */
   const installedOfficial = useMemo(
@@ -368,6 +482,30 @@ export default function SkillCenter() {
       .finally(() => setInstallBusy(false))
   }
 
+  const officialInstallAndSetup = async (card: OfficialSkillCard, botIds: string[]): Promise<void> => {
+    const primaryBotId = botIds[0]
+    if (!primaryBotId) return
+    setInstallBusy(true)
+    try {
+      const existing = islands.find((s) => s.origin === 'official' && s.name === card.name)
+      const skillId = existing ? existing.id : await api.skillsOfficialInstall(card.name)
+      await api.skillsCenterInstallTo(skillId, botIds)
+      setModalCard(null)
+      refresh()
+      if (onStartSetup) {
+        const prompt = card.setupPrompt?.trim() || t('skills.defaultSetupPrompt', { name: card.name })
+        onStartSetup(primaryBotId, prompt)
+      } else {
+        const botName = residents.find((r) => r.id === primaryBotId)?.name ?? ''
+        say(botName ? t('skills.installToDone', { name: botName }) : t('skills.officialInstalled', { name: card.name }))
+      }
+    } catch (e) {
+      say(e instanceof Error ? e.message : String(e))
+    } finally {
+      setInstallBusy(false)
+    }
+  }
+
   const officialInstallConnector = (card: OfficialSkillCard, values: Record<string, string>) => {
     setInstallBusy(true)
     api
@@ -465,25 +603,39 @@ export default function SkillCenter() {
     <section className="skill-center" aria-label={t('skills.title')}>
       <header className="skc-head">
         <h1>{t('skills.title')}</h1>
-        <div className="skc-tabbar" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'official'}
-            className={`skc-tab ${tab === 'official' ? 'active' : ''}`}
-            onClick={() => setTab('official')}
-          >
-            {t('skills.tabOfficial')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'island'}
-            className={`skc-tab ${tab === 'island' ? 'active' : ''}`}
-            onClick={() => setTab('island')}
-          >
-            {t('skills.tabIsland')}
-          </button>
+        <div className="skc-head-right">
+          {tab === 'official' && (
+            <button
+              type="button"
+              className={`skc-refresh ${refreshing ? 'spinning' : ''}`}
+              title={t('skills.refreshCatalog')}
+              aria-label={t('skills.refreshCatalog')}
+              disabled={refreshing}
+              onClick={() => void refreshCatalogNow()}
+            >
+              <RefreshCw size={14} />
+            </button>
+          )}
+          <div className="skc-tabbar" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'official'}
+              className={`skc-tab ${tab === 'official' ? 'active' : ''}`}
+              onClick={() => setTab('official')}
+            >
+              {t('skills.tabOfficial')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'island'}
+              className={`skc-tab ${tab === 'island' ? 'active' : ''}`}
+              onClick={() => setTab('island')}
+            >
+              {t('skills.tabIsland')}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -770,7 +922,9 @@ export default function SkillCenter() {
               : installedOfficial.has(modalCard.name)
           }
           busy={installBusy}
+          residents={residents}
           onInstallSkill={() => officialInstallSkill(modalCard)}
+          onInstallAndSetup={(botIds) => void officialInstallAndSetup(modalCard, botIds)}
           onInstallConnector={(values) => officialInstallConnector(modalCard, values)}
           onClose={() => setModalCard(null)}
         />
