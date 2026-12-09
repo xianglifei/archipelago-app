@@ -493,6 +493,11 @@ export function isTurnActive(botId: string): boolean {
   return active.has(botId)
 }
 
+/** 该任务会话是否正在回合中(Artifact 反馈回传判忙) */
+export function isTaskThreadTurnActive(threadId: string): boolean {
+  return active.has(taskKey(threadId))
+}
+
 /** 该居民是否有用户可见回合在进行(单聊界面据此恢复停止键:切走再切回/重载后 busy 丢失的兜底真态) */
 export function isUserTurnActive(botId: string): boolean {
   return active.get(botId)?.visible === true

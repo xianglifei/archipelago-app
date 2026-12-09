@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Waves } from 'lucide-react'
 import type { Bot, BootState, GroupInfo, SpaceInfo, TaskThreadInfo, UpdateState } from '@shared/types'
 import {
@@ -53,6 +53,9 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
   const [dismissedBanner, setDismissedBanner] = useState<string | null>(null)
   // 邮局未读数(2026-10-29):NavRail 邮局按钮红点;主进程 PostChanged 广播时刷新
   const [postUnread, setPostUnread] = useState(0)
+  // 技能中心一键准备环境等跨视图发起单聊的待发消息
+  const [pendingChatPrompt, setPendingChatPrompt] = useState<{ id: number; botId: string; text: string } | null>(null)
+  const promptSeqRef = useRef(0)
 
   useEffect(() => {
     api.postOverview().then((o) => setPostUnread(o.unread)).catch(() => {})
@@ -75,10 +78,14 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
   // 若正停在导航栏设置视图,一并切回消息视图,否则通知点了也看不见会话
   useEffect(
     () =>
-      onFocusBot(({ botId, threadId }) => {
-        setView(threadId ? { kind: 'task', threadId } : { kind: 'dm', botId })
+      onFocusBot(({ botId, threadId, groupId }) => {
+        setView(groupId ? { kind: 'group', groupId } : threadId ? { kind: 'task', threadId } : { kind: 'dm', botId })
         setRailView('messages')
-        setProfileBotId((current) => (current !== null ? botId : null))
+        if (groupId || threadId) {
+          setProfileBotId(null)
+        } else {
+          setProfileBotId((current) => (current !== null ? botId : null))
+        }
       }),
     []
   )
@@ -166,7 +173,15 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
       ) : railView === 'post' ? (
         <PostView />
       ) : railView === 'skills' ? (
-        <SkillCenter />
+        <SkillCenter
+          bots={bots}
+          onStartSetup={(botId, text) => {
+            promptSeqRef.current += 1
+            setPendingChatPrompt({ id: promptSeqRef.current, botId, text })
+            setRailView('messages')
+            switchView({ kind: 'dm', botId })
+          }}
+        />
       ) : railView === 'kanban' ? (
         <KanbanView
           bots={bots}
@@ -237,6 +252,10 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
                 }}
                 onRecharge={() => openSettings('credits')}
                 onOpenModelSource={() => openSettings('island')}
+                pendingPrompt={pendingChatPrompt?.botId === activeBot.id ? pendingChatPrompt : null}
+                onConsumePendingPrompt={(id) =>
+                  setPendingChatPrompt((cur) => (cur?.id === id ? null : cur))
+                }
               />
             ) : activeThread && activeTaskBot ? (
               <ChatView

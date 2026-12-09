@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { statSync } from 'node:fs'
 import type {
-  ArtifactExportInput, ArtifactExportResult, ArtifactOpenInput, ArtifactReadResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
+  ArtifactExportInput, ArtifactExportResult, ArtifactFeedbackInput, ArtifactFeedbackResult, ArtifactOpenInput, ArtifactReadResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
 } from '@shared/types'
 import { EV, IPC } from '@shared/ipc-channels'
 import { getProvider } from '@shared/providers'
@@ -40,6 +40,7 @@ import {
   readTextForArtifactViewer,
   setArtifactViewerPinned
 } from './artifact-viewer'
+import { dispatchArtifactFeedback } from './artifact-feedback'
 import { botCapabilities } from './tools'
 import {
   botTaskEntries,
@@ -479,6 +480,10 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.ArtifactViewerExport, (e, input: ArtifactExportInput): Promise<ArtifactExportResult> => {
     if (!isArtifactViewerSender(e.sender)) return Promise.resolve({ ok: false, detail: 'forbidden' })
     return exportArtifactFile(input)
+  })
+  ipcMain.handle(IPC.ArtifactViewerSendFeedback, (e, input: ArtifactFeedbackInput): ArtifactFeedbackResult => {
+    if (!isArtifactViewerSender(e.sender)) return { ok: false, reason: 'forbidden' }
+    return dispatchArtifactFeedback(input)
   })
 
   // 侧栏「已隐藏的对话」(UI 偏好,存 meta KV)

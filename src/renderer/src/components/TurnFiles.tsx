@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, FolderOpen } from 'lucide-react'
 import { api } from '../api'
 import { useTranslation } from '../i18n'
+import { ArtifactSourceContext } from '../utils/artifact-source'
 import { openFileSmart } from '../utils/open-file'
 import {
   TURN_FILES_COLLAPSE,
@@ -37,6 +38,7 @@ interface MenuState {
 
 export function TurnFiles({ timeline }: { timeline: TimelineItem[] }) {
   const { t } = useTranslation()
+  const source = useContext(ArtifactSourceContext)
   const entries = useMemo(() => collectTurnFiles(timeline), [timeline])
   const [open, setOpen] = useState(false) // 默认折叠(2026-11-18 走查拍板):只露头部条,点击展开清单
   const [expanded, setExpanded] = useState(false)
@@ -95,7 +97,7 @@ export function TurnFiles({ timeline }: { timeline: TimelineItem[] }) {
   if (entries.length === 0) return null
 
   async function openEntry(entry: TurnFileEntry): Promise<void> {
-    const err = await openFileSmart(entry.path)
+    const err = await openFileSmart(entry.path, source)
     if (err) {
       setOpenErr({ path: entry.path, text: err })
       setTimeout(() => setOpenErr((cur) => (cur && cur.path === entry.path ? null : cur)), 3000)

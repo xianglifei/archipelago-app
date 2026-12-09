@@ -4,6 +4,7 @@ import { createHighlighter } from 'shiki'
 import { detectArtifactKindFromLang } from '@shared/artifact-core'
 import { api } from '../../api'
 import { StreamingContext } from './Markdown'
+import { ArtifactSourceContext } from '../../utils/artifact-source'
 import { copyText } from '../../utils/clipboard'
 import { useTranslation } from '../../i18n'
 
@@ -75,6 +76,7 @@ const LANG_LABELS: Record<string, string> = {
 export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const { t } = useTranslation()
   const streaming = useContext(StreamingContext)
+  const source = useContext(ArtifactSourceContext)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
 
@@ -116,7 +118,14 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
             <button
               type="button"
               className="code-block-copy code-block-preview"
-              onClick={() => void api.artifactViewerOpen({ mode: 'inline', kind: artifactKind, code })}
+              onClick={() =>
+                void api.artifactViewerOpen({
+                  mode: 'inline',
+                  kind: artifactKind,
+                  code,
+                  ...(source ? { source } : {})
+                })
+              }
             >
               <Eye size={12} />
               {t('markdown.preview')}

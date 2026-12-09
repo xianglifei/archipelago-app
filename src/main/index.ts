@@ -10,6 +10,7 @@ import { logDiag } from './diag'
 import { uiStr } from './ui-strings'
 import { onUiLanguageChanged } from './ui-language'
 import { closeAllMcp } from './mcp-manager'
+import { setMainWindow } from './main-window'
 
 // dev 模式下宿主是 node_modules 里的 Electron.app,不设置的话菜单栏/通知/数据目录都会挂在 "Electron" 名下
 app.setName('群岛')
@@ -156,6 +157,7 @@ function createWindow(): void {
       sandbox: true
     }
   })
+  setMainWindow(mainWindow)
 
   mainWindow.once('ready-to-show', () => showMainWindow('ready-to-show'))
 
@@ -209,6 +211,7 @@ function createWindow(): void {
   }, 5_000)
 
   mainWindow.on('closed', () => {
+    setMainWindow(null)
     mainWindow = null
   })
 }

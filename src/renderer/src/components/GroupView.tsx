@@ -3,6 +3,7 @@ import { Check, Megaphone, Share2, UsersRound } from 'lucide-react'
 import type { GroupInfo, GroupMessage, GroupThinkingState, MessageAttachment } from '@shared/types'
 import { api, onGroupDelta, onGroupDone, onGroupError, onGroupStep, onGroupTurnStart, onGroupUserAdded } from '../api'
 import { Markdown, WorkspaceBaseContext } from './markdown/Markdown'
+import { ArtifactSourceContext } from '../utils/artifact-source'
 import { MessageActions } from './markdown/MessageActions'
 import ResidentAvatar, { GroupAvatarStack } from './ResidentAvatar'
 import Composer, { UserAttachments, filesFromDataTransfer, useAttachmentIntake } from './Composer'
@@ -278,7 +279,11 @@ export default function GroupView({
                   <div className="bubble bot-bubble" data-quote-source="assistant" data-quote-bot={m.botName ?? undefined}>
                     {/* 相对路径按发言居民的工作区解析(2026-11-06 后缀规则) */}
                     <WorkspaceBaseContext.Provider value={group.members.find((x) => x.id === m.botId)?.workspacePath ?? null}>
-                      <Markdown content={m.content} />
+                      <ArtifactSourceContext.Provider
+                        value={m.botId ? { botId: m.botId, botName: m.botName ?? '', groupId: group.id } : null}
+                      >
+                        <Markdown content={m.content} />
+                      </ArtifactSourceContext.Provider>
                     </WorkspaceBaseContext.Provider>
                   </div>
                   <div className="msg-meta-row">
@@ -305,7 +310,11 @@ export default function GroupView({
               <div className="msg-name">{stream.botName}</div>
               <div className="bubble bot-bubble">
                 <WorkspaceBaseContext.Provider value={group.members.find((x) => x.id === stream.botId)?.workspacePath ?? null}>
-                  <Markdown content={stream.text} streaming />
+                  <ArtifactSourceContext.Provider
+                    value={{ botId: stream.botId, botName: stream.botName, groupId: group.id }}
+                  >
+                    <Markdown content={stream.text} streaming />
+                  </ArtifactSourceContext.Provider>
                 </WorkspaceBaseContext.Provider>
               </div>
             </div>

@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import {
   ARTIFACT_BRIDGE_FLAG,
+  ARTIFACT_COMMENT_NOTE_MAX,
+  ARTIFACT_COMMENTS_MAX_COUNT,
   ARTIFACT_HTML_CSP,
+  ARTIFACT_SELECTOR_MAX,
+  ARTIFACT_SNIPPET_MAX,
   buildArtifactHtmlSrcdoc,
+  buildArtifactSvgSrcdoc,
   detectArtifactKindFromLang,
   detectArtifactKindFromPath,
-  isArtifactPath
+  formatArtifactFeedbackPrompt,
+  formatArtifactRuntimeErrorPrompt,
+  isArtifactPath,
+  sanitizeArtifactComments,
+  sanitizePickedElement
 } from '../../src/shared/artifact-core'
 import { collectTurnArtifacts } from '../../src/renderer/src/utils/turn-artifacts'
 import type { TimelineItem } from '../../src/renderer/src/utils/turn-display'
@@ -65,6 +74,80 @@ describe('artifact-core', () => {
     expect(fragment).toContain('<!doctype html>')
     expect(fragment).toContain(ARTIFACT_HTML_CSP)
     expect(fragment).toContain('<div>Hello</div>')
+    expect(fragment).toContain('set-annotate')
+    expect(fragment).toContain('element-picked')
+  })
+
+  it('SVG 批注沙箱壳包含 CSP 与双向桥接协议且不外发', () => {
+    const svgDoc = buildArtifactSvgSrcdoc('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>')
+    expect(svgDoc).toContain(ARTIFACT_HTML_CSP)
+    expect(svgDoc).toContain('set-annotate')
+    expect(svgDoc).toContain('element-picked')
+    expect(svgDoc).toContain('<circle cx="50" cy="50" r="40"/>')
+  })
+
+  it('sanitizePickedElement 与 sanitizeArtifactComments 对控制字符与超长输入进行消毒截断', () => {
+    expect(sanitizePickedElement(null)).toBeUndefined()
+    expect(sanitizePickedElement({ tagName: '', selector: '', textSnippet: '' })).toBeUndefined()
+
+    const picked = sanitizePickedElement({
+      tagName: 'H1\n',
+      selector: `header > ${'div.'.repeat(50)}title`,
+      textSnippet: `  你好\u0007\n  ${'字'.repeat(120)}`
+    })
+    expect(picked?.tagName).toBe('h1')
+    expect(picked?.selector.length).toBeLessThanOrEqual(ARTIFACT_SELECTOR_MAX)
+    expect(picked?.textSnippet.length).toBeLessThanOrEqual(ARTIFACT_SNIPPET_MAX)
+    expect(picked?.textSnippet).not.toContain('\u0007')
+
+    const rawList = Array.from({ length: ARTIFACT_COMMENTS_MAX_COUNT + 5 }, (_, i) => ({
+      id: `id-${i}`,
+      note: i === 0 ? '   ' : `意见 ${i}\u0007 ${'x'.repeat(ARTIFACT_COMMENT_NOTE_MAX + 50)}`,
+      target: picked
+    }))
+    const clean = sanitizeArtifactComments(rawList)
+    expect(clean.length).toBe(ARTIFACT_COMMENTS_MAX_COUNT)
+    expect(clean[0]?.id).toBe('id-1')
+    expect(clean[0]?.note.length).toBe(ARTIFACT_COMMENT_NOTE_MAX)
+    expect(clean[0]?.note).not.toContain('\u0007')
+  })
+
+  it('formatArtifactFeedbackPrompt 与 formatArtifactRuntimeErrorPrompt 正确区分文件/内联/群聊格式', () => {
+    const filePrompt = formatArtifactFeedbackPrompt({
+      title: 'Q3 看板',
+      kind: 'html',
+      path: '/ws/dash.html',
+      comments: [
+        {
+          id: 'c1',
+          target: { tagName: 'h1', selector: 'header > h1', textSnippet: 'Q3 Sales' },
+          note: '标题改短一点'
+        },
+        { id: 'c2', note: '整体留白再紧一些' }
+      ]
+    })
+    expect(filePrompt).toContain('关于作品「Q3 看板」（`/ws/dash.html`）')
+    expect(filePrompt).toContain('1. [元素 `header > h1` · "Q3 Sales"] 标题改短一点')
+    expect(filePrompt).toContain('2. [整体意见] 整体留白再紧一些')
+
+    const groupInlinePrompt = formatArtifactFeedbackPrompt({
+      title: '架构图',
+      kind: 'mermaid',
+      mentionBotName: 'Kai',
+      comments: [{ id: 'c3', note: '补上重试分支' }]
+    })
+    expect(groupInlinePrompt.startsWith('@Kai ')).toBe(true)
+    expect(groupInlinePrompt).toContain('MERMAID 代码片段')
+
+    const errPrompt = formatArtifactRuntimeErrorPrompt({
+      title: 'Q3 看板',
+      kind: 'html',
+      path: '/ws/dash.html',
+      error: { message: 'ReferenceError: x is not defined', line: 42, col: 8 }
+    })
+    expect(errPrompt).toContain('`/ws/dash.html`')
+    expect(errPrompt).toContain('第 42 行:8')
+    expect(errPrompt).toContain('ReferenceError: x is not defined')
   })
 })
 

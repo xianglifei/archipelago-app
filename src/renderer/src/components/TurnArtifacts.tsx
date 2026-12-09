@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { ArrowUpRight, GitBranch, Globe, Shapes } from 'lucide-react'
 import type { ArtifactKind } from '@shared/artifact-core'
 import { api } from '../api'
 import { useTranslation } from '../i18n'
+import { ArtifactSourceContext } from '../utils/artifact-source'
 import { collectTurnArtifacts } from '../utils/turn-artifacts'
 import type { TimelineItem } from '../utils/turn-display'
 
@@ -21,6 +22,7 @@ function kindBadgeKey(kind: ArtifactKind): string {
 // 回合成品呈递卡片(2026-12-03 Artifacts):挂在正文气泡下方(TurnFiles 之上),点击在独立预览窗打开
 export function TurnArtifacts({ timeline }: { timeline: TimelineItem[] }) {
   const { t } = useTranslation()
+  const source = useContext(ArtifactSourceContext)
   const entries = useMemo(() => collectTurnArtifacts(timeline), [timeline])
   if (entries.length === 0) return null
 
@@ -36,7 +38,8 @@ export function TurnArtifacts({ timeline }: { timeline: TimelineItem[] }) {
               mode: 'file',
               path: entry.path,
               title: entry.title,
-              summary: entry.summary
+              summary: entry.summary,
+              ...(source ? { source } : {})
             })
           }
         >

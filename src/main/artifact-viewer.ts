@@ -10,7 +10,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { EV, type ArtifactViewerLoadEvent } from '@shared/ipc-channels'
-import type { ArtifactExportInput, ArtifactExportResult, ArtifactOpenInput, ArtifactReadResult } from '@shared/types'
+import type { ArtifactExportInput, ArtifactExportResult, ArtifactOpenInput, ArtifactReadResult, ArtifactSource } from '@shared/types'
 import { ARTIFACT_MAX_BYTES, detectArtifactKindFromPath } from '@shared/artifact-core'
 import { looksBinary } from '@shared/md-reader-core'
 import { expandHomePath } from './md-reader'
@@ -29,6 +29,8 @@ let pendingLoad: ArtifactViewerLoadEvent | null = null
 let activeWatchPath: string | null = null
 let activeWatcher: FSWatcher | null = null
 let reloadTimer: ReturnType<typeof setTimeout> | null = null
+/** 按文件路径记住最近一次绑定来源:从改动文件卡/无来源入口重开同一作品时自动沿用 */
+let lastFileSource: { path: string; source: ArtifactSource } | null = null
 
 function clearFileWatch(): void {
   if (reloadTimer) {
@@ -124,9 +126,26 @@ function normalizeOpenInput(input: ArtifactOpenInput): ArtifactViewerLoadEvent |
     const path = expandHomePath(input.path)
     const kind = detectArtifactKindFromPath(path)
     if (!kind) return null
-    return { mode: 'file', path, kind, title: input.title, summary: input.summary }
+    if (input.source) {
+      lastFileSource = { path, source: input.source }
+    }
+    const source = input.source ?? (lastFileSource?.path === path ? lastFileSource.source : undefined)
+    return {
+      mode: 'file',
+      path,
+      kind,
+      title: input.title,
+      summary: input.summary,
+      ...(source ? { source } : {})
+    }
   }
-  return { mode: 'inline', kind: input.kind, code: input.code, title: input.title }
+  return {
+    mode: 'inline',
+    kind: input.kind,
+    code: input.code,
+    title: input.title,
+    ...(input.source ? { source: input.source } : {})
+  }
 }
 
 function dispatchLoad(payload: ArtifactViewerLoadEvent): void {
@@ -220,15 +239,27 @@ export function openArtifactViewer(input: ArtifactOpenInput): void {
     clearFileWatch()
     artifactWindow = null
     pendingLoad = null
+    lastFileSource = null
   })
 }
 
 /** P1-A 拍板:居民调用 present_artifact 不强制弹新窗;但若预览窗已打开,则自动切换/刷新到最新作品 */
-export function syncOpenArtifactIfPresent(input: { path: string; title?: string; summary?: string }): void {
+export function syncOpenArtifactIfPresent(input: {
+  path: string
+  title?: string
+  summary?: string
+  source?: ArtifactSource
+}): void {
   if (!artifactWindow || artifactWindow.isDestroyed()) return
   const payload = normalizeOpenInput({ mode: 'file', ...input })
   if (!payload) return
   dispatchLoad(payload)
+}
+
+/** 回传给居民的修改回合已结算(无论居民是否改写文件),通知伴随窗收起「修改中」胶囊 */
+export function notifyArtifactFeedbackSettled(botId: string): void {
+  if (!artifactWindow || artifactWindow.isDestroyed()) return
+  artifactWindow.webContents.send(EV.ArtifactViewerFeedbackSettled, { botId })
 }
 
 /** 写文件钩子兜底:若预览窗正在看同一文件,立即防抖刷新(与 fs.watch 形成双保险) */
