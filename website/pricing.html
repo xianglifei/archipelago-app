@@ -742,12 +742,22 @@ img { max-width: 100%; }
   padding-top: 24px;
   border-top: 1px solid var(--border);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 14px;
   font-size: 13px;
   color: var(--muted-2);
+}
+.footer-top, .footer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  flex-wrap: wrap;
+}
+.footer-meta {
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
 }
 .footer-brand {
   display: flex;
@@ -760,12 +770,18 @@ img { max-width: 100%; }
   border-radius: 6px;
   display: block;
 }
-.footer-links {
+.footer-links, .footer-legal {
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
+  align-items: center;
+  gap: 12px 22px;
 }
-.footer-links a:hover { color: var(--ink); }
+.footer-links a:hover, .footer-legal a:hover, .footer-contact a:hover { color: var(--ink); }
+.footer-contact a {
+  color: var(--ink-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 @media (max-width: 1024px) {
   .wrap { padding-inline: 24px; }
@@ -1044,6 +1060,7 @@ img { max-width: 100%; }
       <div>
         <button type="button" class="cta-disabled" disabled>网页自助购买即将开放</button>
         <p class="cta-note">当前可在客户端「设置 → 套餐与积分」使用兑换码充值</p>
+        <p class="cta-note">购买即表示同意<a href="terms.html" style="text-decoration:underline;text-underline-offset:3px;">服务条款</a>（含<a href="terms.html#s7" style="text-decoration:underline;text-underline-offset:3px;">退款政策</a>）与<a href="privacy.html" style="text-decoration:underline;text-underline-offset:3px;">隐私政策</a>，线上支付由 Waffo Pancake 处理。</p>
       </div>
     </section>
   </div>
@@ -1142,18 +1159,27 @@ img { max-width: 100%; }
 
 <div class="wrap footer-wrap">
   <footer class="site-footer">
-    <div class="footer-brand">
-      <img src="assets/9487356e64c5720c.png" width="22" height="22" alt="" loading="lazy" decoding="async">
-      <span>群岛 Archipelago</span>
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="assets/9487356e64c5720c.png" width="22" height="22" alt="" loading="lazy" decoding="async">
+        <span>群岛 Archipelago</span>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">首页</a>
+        <a href="whatsnew.html">新功能</a>
+        <a href="pricing.html">定价</a>
+        <a href="https://docs.qundao.app/docs">使用文档</a>
+        <a href="https://github.com/xianglifei/archipelago-app">GitHub</a>
+        <a href="download.html">下载</a>
+        <a href="/en/pricing.html" data-lang-switch="en" lang="en" hreflang="en">English</a>
+      </div>
     </div>
-    <div class="footer-links">
-      <a href="index.html">首页</a>
-      <a href="whatsnew.html">新功能</a>
-      <a href="pricing.html">定价</a>
-      <a href="https://docs.qundao.app/docs">使用文档</a>
-      <a href="https://github.com/xianglifei/archipelago-app">GitHub</a>
-      <a href="download.html">下载</a>
-      <a href="/en/pricing.html" data-lang-switch="en" lang="en" hreflang="en">English</a>
+    <div class="footer-meta">
+      <div class="footer-contact">联系我们：<a href="mailto:support@qundao.app">support@qundao.app</a></div>
+      <div class="footer-legal">
+        <a href="terms.html">服务条款</a>
+        <a href="privacy.html">隐私政策</a>
+      </div>
     </div>
   </footer>
 </div>

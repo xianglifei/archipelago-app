@@ -240,12 +240,22 @@ img { max-width: 100%; }
   padding-top: 24px;
   border-top: 1px solid var(--border);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 14px;
   font-size: 13px;
   color: var(--muted-2);
+}
+.footer-top, .footer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  flex-wrap: wrap;
+}
+.footer-meta {
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
 }
 .footer-brand {
   display: flex;
@@ -258,12 +268,18 @@ img { max-width: 100%; }
   border-radius: 6px;
   display: block;
 }
-.footer-links {
+.footer-links, .footer-legal {
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
+  align-items: center;
+  gap: 12px 22px;
 }
-.footer-links a:hover { color: var(--ink); }
+.footer-links a:hover, .footer-legal a:hover, .footer-contact a:hover { color: var(--ink); }
+.footer-contact a {
+  color: var(--ink-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 @media (max-width: 1024px) {
   .wrap { padding-inline: 24px; }
@@ -580,17 +596,26 @@ img { max-width: 100%; }
 
 <div class="wrap footer-wrap">
   <footer class="site-footer">
-    <div class="footer-brand">
-      <img src="../assets/9487356e64c5720c.png" width="22" height="22" alt="" loading="lazy" decoding="async">
-      <span>Archipelago</span>
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img src="../assets/9487356e64c5720c.png" width="22" height="22" alt="" loading="lazy" decoding="async">
+        <span>Archipelago</span>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="whatsnew.html">What's New</a>
+        <a href="pricing.html">Pricing</a>
+        <a href="https://docs.qundao.app/docs">Docs</a>
+        <a href="https://github.com/xianglifei/archipelago-app">GitHub</a>
+        <a href="/download.html" data-lang-switch="zh" lang="zh-CN" hreflang="zh-CN">中文</a>
+      </div>
     </div>
-    <div class="footer-links">
-      <a href="index.html">Home</a>
-      <a href="whatsnew.html">What's New</a>
-      <a href="pricing.html">Pricing</a>
-      <a href="https://docs.qundao.app/docs">Docs</a>
-      <a href="https://github.com/xianglifei/archipelago-app">GitHub</a>
-      <a href="/download.html" data-lang-switch="zh" lang="zh-CN" hreflang="zh-CN">中文</a>
+    <div class="footer-meta">
+      <div class="footer-contact">Contact: <a href="mailto:support@qundao.app">support@qundao.app</a></div>
+      <div class="footer-legal">
+        <a href="terms.html">Terms of Service</a>
+        <a href="privacy.html">Privacy Policy</a>
+      </div>
     </div>
   </footer>
 </div>

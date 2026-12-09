@@ -19,7 +19,9 @@ website/
 ├── pricing.html    # 中文定价页(免费版自带 DeepSeek Key + 群岛积分包双卡、两种方式对比与 FAQ)
 ├── download.html   # 中文下载页(67KB;Mac 按钮已指向最新正式版 DMG;「开源与文档」卡片指向 GitHub 仓库与 docs.qundao.app)
 ├── whatsnew.html   # 中文新功能页(64KB;2026-11-04 上线,最近版本用户版更新日志;发新版后手工补一版)
-├── en/             # 英文官网四页(index/pricing/download/whatsnew.html,复用 ../assets/* 与 ../invite-hero.webp)
+├── terms.html      # 中文服务条款页(涵盖服务说明、账号、积分包有效期与退款、AI 输出与 IP、AUP、免责与联系方式)
+├── privacy.html    # 中文隐私政策页(本地优先说明、收集范围、Waffo Pancake/模型商共享、保留期限、数据权利与未成年人保护)
+├── en/             # 英文官网六页(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
 ├── invite-landing.js # 邀请落地页 Worker(/i/<code>,支持中英双语自动识别与手动切换)
 ├── assets/         # 外置图片(44 个,sha256 前 16 位命名;scripts/website-extract-assets.mjs 维护)
 ├── _headers        # 安全头 + 中英文 HTML 短缓存(max-age=300) + /assets/* 一年 immutable 长缓存

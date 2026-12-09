@@ -130,15 +130,15 @@ for (const relPath of dlTargets) {
   }
 }
 
-// ---- 4. 组装部署目录(中英文四页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
+// ---- 4. 组装部署目录(中英文六页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
 //      whatsnew-archive.html 档案页刻意不上线——「更多版本历史」入口隐藏期,线上不可达) ----
 fs.rmSync(stageDir, { recursive: true, force: true })
 fs.mkdirSync(stageDir)
 fs.mkdirSync(path.join(stageDir, 'en'))
-for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', '_headers', 'invite-hero.webp']) {
+for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html', '_headers', 'invite-hero.webp']) {
   fs.copyFileSync(path.join(siteDir, name), path.join(stageDir, name))
 }
-for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html']) {
+for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html']) {
   fs.copyFileSync(path.join(siteDir, 'en', name), path.join(stageDir, 'en', name))
 }
 // 图片资源目录(2026-11-05 起三页图片外置,scripts/website-extract-assets.mjs 维护)
@@ -160,10 +160,14 @@ const pages = [
   'https://qundao.app/pricing',
   'https://qundao.app/download',
   'https://qundao.app/whatsnew',
+  'https://qundao.app/terms',
+  'https://qundao.app/privacy',
   'https://qundao.app/en/',
   'https://qundao.app/en/pricing',
   'https://qundao.app/en/download',
   'https://qundao.app/en/whatsnew',
+  'https://qundao.app/en/terms',
+  'https://qundao.app/en/privacy',
   'https://www.qundao.app/',
 ]
 const siblings = ['https://sea.qundao.app/', 'https://api.qundao.app/', 'https://usage.qundao.app/']
@@ -201,4 +205,12 @@ const servedEnWn = fetchAny('https://qundao.app/en/whatsnew') || fetchAny('https
 if (!servedEnWn.includes("What's New")) fail("线上 en/whatsnew 页未包含「What's New」内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)")
 const servedEnPricing = fetchAny('https://qundao.app/en/pricing') || fetchAny('https://www.qundao.app/en/pricing.html')
 if (!servedEnPricing.includes('Free to start, top up as you go')) fail('线上 en/pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 中英文全通,定价页已上线,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
+const servedTerms = fetchAny('https://qundao.app/terms') || fetchAny('https://www.qundao.app/terms.html')
+if (!servedTerms.includes('北京飞行无界科技有限公司')) fail('线上 terms 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+const servedPrivacy = fetchAny('https://qundao.app/privacy') || fetchAny('https://www.qundao.app/privacy.html')
+if (!servedPrivacy.includes('Waffo Pancake')) fail('线上 privacy 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+const servedEnTerms = fetchAny('https://qundao.app/en/terms') || fetchAny('https://www.qundao.app/en/terms.html')
+if (!servedEnTerms.includes('Beijing Feixing Wujie Technology Co., Ltd.')) fail('线上 en/terms 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+const servedEnPrivacy = fetchAny('https://qundao.app/en/privacy') || fetchAny('https://www.qundao.app/en/privacy.html')
+if (!servedEnPrivacy.includes('Waffo Pancake')) fail('线上 en/privacy 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
+console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 中英文全通,定价页/条款页/隐私页已上线,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
