@@ -662,7 +662,7 @@ export const en: typeof zh = {
     refresh: 'Refresh balance',
     balanceTitle: 'Credit balance',
     redeemTitle: 'Redeem a code',
-    redeemHint: 'Redemption and campaign codes from Archipelago Station can also be entered here.',
+    redeemHint: 'Enter a redemption or campaign code to claim credits.',
     codeLabel: 'Code',
     codePlaceholder: 'Enter a redemption or campaign code, e.g. QD-XXXXXX-XXXXXX',
     redeeming: 'Redeeming…',

@@ -661,7 +661,7 @@ export const zh = {
     refresh: '刷新余额',
     balanceTitle: '积分余额',
     redeemTitle: '兑换码充值',
-    redeemHint: '也可通过「群岛联络站」等线下渠道获取兑换码，在此输入兑换。',
+    redeemHint: '输入兑换码或活动码即可领取对应积分。',
     codeLabel: '兑换码',
     codePlaceholder: '输入兑换码或活动码,如 QD-XXXXXX-XXXXXX',
     redeeming: '兑换中…',
