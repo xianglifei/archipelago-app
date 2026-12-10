@@ -11,6 +11,8 @@ import { uiStr } from './ui-strings'
 import { onUiLanguageChanged } from './ui-language'
 import { closeAllMcp } from './mcp-manager'
 import { setMainWindow } from './main-window'
+import { handleDeepLinkUrl, registerProtocolClient, resetDeepLinkReady, setDeepLinkWindowFactory } from './deep-link'
+import { extractDeepLinkFromArgv } from './deep-link-core'
 
 // dev 模式下宿主是 node_modules 里的 Electron.app,不设置的话菜单栏/通知/数据目录都会挂在 "Electron" 名下
 app.setName('群岛')
@@ -211,6 +213,7 @@ function createWindow(): void {
   }, 5_000)
 
   mainWindow.on('closed', () => {
+    resetDeepLinkReady()
     setMainWindow(null)
     mainWindow = null
   })
@@ -230,6 +233,12 @@ process.on('unhandledRejection', (reason) => {
   logDiag('unhandled-rejection', { reason: String(reason) })
 })
 
+// macOS 冷启动/运行中自定义协议唤起:须早于 whenReady 注册,否则冷启动 open-url 会丢事件
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  handleDeepLinkUrl(url)
+})
+
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   // 拿不到锁只退出,不再继续往下跑启动流程(旧代码 quit 后仍会执行完整个模块)
@@ -237,6 +246,10 @@ if (!gotLock) {
 } else {
   app.whenReady().then(() => {
     logDiag('app-ready')
+    registerProtocolClient()
+    setDeepLinkWindowFactory(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow()
+    })
 
     // Dock 图标,替换 Electron 默认图标(打包后的 .app 由 build/icon.icns 提供)
     const iconPath = app.isPackaged
@@ -264,6 +277,9 @@ if (!gotLock) {
     registerIpc()
     createWindow()
     logDiag('window-created')
+    // Windows 冷启动经协议唤起时 URL 落在首实例 process.argv(不会进 second-instance),在此入队待渲染端消费
+    const initialDeepLink = extractDeepLinkFromArgv(process.argv)
+    if (initialDeepLink) handleDeepLinkUrl(initialDeepLink)
     initUpdater()
     // 定时任务调度器(2026-10-29):每分钟扫一次;登录门前/登出后每轮静默,挂载后自动恢复
     initTaskScheduler()
@@ -294,9 +310,11 @@ app.on('will-quit', () => {
   void closeAllMcp()
 })
 
-app.on('second-instance', () => {
+app.on('second-instance', (_event, argv) => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
   }
+  const deepLink = extractDeepLinkFromArgv(argv)
+  if (deepLink) handleDeepLinkUrl(deepLink)
 })

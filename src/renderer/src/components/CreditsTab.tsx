@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { CircleHelp, Coins, Loader2, RefreshCw } from 'lucide-react'
-import type { CreditsSnapshot } from '@shared/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { CircleHelp, Coins, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
+import type { CreditPackSku, CreditsSnapshot, DeepLinkAction } from '@shared/types'
 import { api } from '../api'
 import { useTranslation } from '../i18n'
 import { i18nLang } from '../i18n/localized'
+import { hasCreditsArrived, sourceLabel, type PayPollBaseline } from '../utils/credits-helpers'
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -23,72 +24,266 @@ function fmtTime(ts: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function sourceLabel(t: (k: string) => string, source: string): string {
-  const map: Record<string, string> = {
-    code: t('credits.srcCode'),
-    signup: t('credits.srcSignup'),
-    grant: t('credits.srcGrant'),
-    campaign: t('credits.srcCampaign')
-  }
-  return map[source] ?? source
+interface PackCardItem {
+  sku: CreditPackSku
+  nameKey: string
+  badgeKey?: string
+  price: string
+  total: number
+  base: number
+  bonus: number
+  days: number
+  primary?: boolean
 }
 
+const CREDIT_PACKS: readonly PackCardItem[] = [
+  {
+    sku: 'credits-starter',
+    nameKey: 'credits.packStarterName',
+    price: '$19',
+    total: 10000,
+    base: 9500,
+    bonus: 500,
+    days: 30
+  },
+  {
+    sku: 'credits-standard',
+    nameKey: 'credits.packStandardName',
+    badgeKey: 'credits.packRecommended',
+    price: '$49',
+    total: 27500,
+    base: 24500,
+    bonus: 3000,
+    days: 60,
+    primary: true
+  },
+  {
+    sku: 'credits-pro',
+    nameKey: 'credits.packProName',
+    badgeKey: 'credits.packBestValue',
+    price: '$99',
+    total: 60000,
+    base: 49500,
+    bonus: 10500,
+    days: 90
+  }
+]
+
+const POLL_INTERVAL_MS = 2000
+const POLL_MAX_ATTEMPTS = 15
+
+type PayNotice =
+  | { kind: 'waiting' | 'polling' | 'canceled' | 'timeout' }
+  | { kind: 'arrived'; deltaMilli: number }
+  | null
+
 /**
- * 设置「套餐与积分」页签(四段式;2026-10-27 走查改版):
- * ① 余额 + 批次到期提示(低余额预警条) ② 兑换积分(默认按钮入口,点击展开)
- * ③ 近 7 天消耗(柱状图:从第一个有消耗的日子起显示、最右固定今天,零消耗的前置日期不占位)
- * ④ 获取记录(最底部,只展示获得——兑换/赠送/注册赠送;消耗记录不再混入)
+ * 设置「套餐与积分」页签:
+ * ① 余额 + 批次到期提示(低余额预警条)
+ * ② 购买积分包(Waffo Pancake 在线支付 + 回跳/聚焦自动轮询到账)
+ * ③ 兑换码充值(线下渠道兜底保留)
+ * ④ 近 7 天消耗(柱状图)
+ * ⑤ 获取记录(按时间倒序)
  */
 export default function CreditsTab({
   providerId,
-  onOpenModelSource
+  onOpenModelSource,
+  deepLinkSignal
 }: {
   /** 当前模型来源(2026-11-13 BYOK):archipelago=群岛通道(积分计费),其余=自备 Key(不花积分) */
   providerId?: string
   onOpenModelSource?: () => void
+  /** Deep Link 触发信号(archipelago://pay/return 或 archipelago://credits/buy) */
+  deepLinkSignal?: { seq: number; action: DeepLinkAction } | null
 }): React.ReactNode {
   const { t } = useTranslation()
   const [snap, setSnap] = useState<CreditsSnapshot | null>(null)
+  const snapRef = useRef<CreditsSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState('')
-  // 兑换码输入框:低余额「去充值」直达(滚动+聚焦)
-  const codeRef = useRef<HTMLInputElement>(null)
+  // 低余额「去充值」直达购买区(滚动定位)
+  const buyRef = useRef<HTMLDivElement>(null)
   const [redeeming, setRedeeming] = useState(false)
   const [redeemOk, setRedeemOk] = useState<string | null>(null)
-  // 手动刷新(截图评审 v6:余额旁给一粒刷新钮——聊完想立刻看花了多少)
   const [refreshing, setRefreshing] = useState(false)
 
+  // 在线购买状态:当前发起中的 sku、冷却锁(防双击开两个收银台)、回跳高亮 sku、到账提示
+  const [buyingSku, setBuyingSku] = useState<CreditPackSku | null>(null)
+  const [buyCooldown, setBuyCooldown] = useState(false)
+  const [highlightSku, setHighlightSku] = useState<CreditPackSku | null>(null)
+  const [payNotice, setPayNotice] = useState<PayNotice>(null)
+  const [buyError, setBuyError] = useState<string | null>(null)
+
+  const pendingPayRef = useRef<PayPollBaseline | null>(null)
+  const pollingRef = useRef(false)
+  const pollTimerRef = useRef<number | null>(null)
+  const cooldownTimerRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
+
+  const stopPolling = useCallback((): void => {
+    pollingRef.current = false
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }, [])
+
   // quiet=true:后台静默拉新失败不报错——屏上已有缓存数据时不打扰(0.9.2 自走查 A5)
-  const load = (force: boolean, quiet = false): void => {
+  const load = useCallback((force: boolean, quiet = false): void => {
     api
       .creditsGet(force)
       .then((s) => {
+        if (!mountedRef.current) return
+        snapRef.current = s
         setSnap(s)
         setError(null)
       })
       .catch((err) => {
+        if (!mountedRef.current) return
         if (!quiet) setError(errMsg(err))
       })
-  }
+  }, [])
+
+  const startArrivalPoll = useCallback(
+    (baseline: PayPollBaseline): void => {
+      stopPolling()
+      pollingRef.current = true
+      setPayNotice({ kind: 'polling' })
+      setBuyError(null)
+
+      let attempts = 0
+      const step = (): void => {
+        if (!mountedRef.current || !pollingRef.current) return
+        attempts += 1
+        api
+          .creditsGet(true)
+          .then((s) => {
+            if (!mountedRef.current || !pollingRef.current) return
+            snapRef.current = s
+            setSnap(s)
+            setError(null)
+            if (hasCreditsArrived(s, baseline)) {
+              stopPolling()
+              pendingPayRef.current = null
+              const delta = Math.max(0, s.balanceMilli - baseline.balanceMilli)
+              setPayNotice({ kind: 'arrived', deltaMilli: delta })
+              return
+            }
+            if (attempts >= POLL_MAX_ATTEMPTS) {
+              stopPolling()
+              pendingPayRef.current = null
+              setPayNotice({ kind: 'timeout' })
+              return
+            }
+            pollTimerRef.current = window.setTimeout(step, POLL_INTERVAL_MS)
+          })
+          .catch(() => {
+            if (!mountedRef.current || !pollingRef.current) return
+            if (attempts >= POLL_MAX_ATTEMPTS) {
+              stopPolling()
+              pendingPayRef.current = null
+              setPayNotice({ kind: 'timeout' })
+              return
+            }
+            pollTimerRef.current = window.setTimeout(step, POLL_INTERVAL_MS)
+          })
+      }
+      step()
+    },
+    [stopPolling]
+  )
 
   function manualRefresh(): void {
     setRefreshing(true)
     api
       .creditsGet(true)
       .then((s) => {
+        if (!mountedRef.current) return
+        snapRef.current = s
         setSnap(s)
         setError(null)
       })
-      .catch((err) => setError(errMsg(err)))
-      .finally(() => setRefreshing(false))
+      .catch((err) => {
+        if (mountedRef.current) setError(errMsg(err))
+      })
+      .finally(() => {
+        if (mountedRef.current) setRefreshing(false)
+      })
   }
 
   useEffect(() => {
-    // 缓存优先(截图评审 v6 收紧口径):只有「本会话内」的内存缓存可作首屏(命中秒开),
-    // 重启/隔天不再吃旧数字——积分敏感,旧值先上屏再跳变落差大;无缓存时老老实实居中加载态
+    mountedRef.current = true
     load(false)
     load(true, true)
-  }, [])
+    return () => {
+      mountedRef.current = false
+      stopPolling()
+      if (cooldownTimerRef.current !== null) {
+        window.clearTimeout(cooldownTimerRef.current)
+        cooldownTimerRef.current = null
+      }
+    }
+  }, [load, stopPolling])
+
+  // 窗口重新 focus 兜底:用户关掉浏览器或取消自定义协议弹窗手动切回群岛时自动触发到账轮询
+  useEffect(() => {
+    const onFocus = (): void => {
+      const baseline = pendingPayRef.current
+      if (baseline && !pollingRef.current) {
+        startArrivalPoll(baseline)
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [startArrivalPoll])
+
+  // 处理来自 Deep Link 的支付回跳或官网唤起选包
+  useEffect(() => {
+    if (!deepLinkSignal) return
+    const { action } = deepLinkSignal
+    if (action.kind === 'pay-return') {
+      if (action.status === 'cancel') {
+        stopPolling()
+        pendingPayRef.current = null
+        setPayNotice({ kind: 'canceled' })
+      } else {
+        const baseline = pendingPayRef.current ?? {
+          balanceMilli: snapRef.current?.balanceMilli ?? 0,
+          batchesCount: snapRef.current?.batches.length ?? 0
+        }
+        pendingPayRef.current = baseline
+        startArrivalPoll(baseline)
+      }
+    } else if (action.kind === 'credits-buy') {
+      setHighlightSku(action.sku)
+      buyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [deepLinkSignal, startArrivalPoll, stopPolling])
+
+  async function startCheckout(sku: CreditPackSku): Promise<void> {
+    if (buyingSku || buyCooldown) return
+    setBuyingSku(sku)
+    setBuyError(null)
+    setRedeemOk(null)
+    const baseline: PayPollBaseline = {
+      balanceMilli: snapRef.current?.balanceMilli ?? 0,
+      batchesCount: snapRef.current?.batches.length ?? 0
+    }
+    try {
+      await api.creditsCheckout(sku)
+      if (!mountedRef.current) return
+      pendingPayRef.current = baseline
+      setPayNotice({ kind: 'waiting' })
+      setBuyCooldown(true)
+      cooldownTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setBuyCooldown(false)
+      }, 1500)
+    } catch (err) {
+      if (mountedRef.current) setBuyError(errMsg(err))
+    } finally {
+      if (mountedRef.current) setBuyingSku(null)
+    }
+  }
 
   async function redeem(): Promise<void> {
     const trimmed = code.trim().toUpperCase()
@@ -113,7 +308,7 @@ export default function CreditsTab({
     }
   }
 
-  // 冷启动/会话内缓存已过期:页面中间转圈加载(截图评审 v6:给个像样的加载态,不再左上角裸文字)
+  // 冷启动/会话内缓存已过期:页面中间转圈加载
   if (!snap && !error) {
     return (
       <div className="credits-loading">
@@ -125,12 +320,9 @@ export default function CreditsTab({
   if (!snap) return <p className="modal-lead">{error}</p>
 
   const balance = snap.balanceMilli
-  // 自带 Key 下余额与「能不能聊」无关(2026-11-13 BYOK):低余额/用尽预警一律不顶,
-  // 否则用户会以为自己的 Key 被余额卡住了。余额、兑换、获取记录照常保留——切回通道立刻要用。
   const byok = !!providerId && providerId !== 'archipelago'
   const low = !byok && balance > 0 && balance < 200_000 // <200 积分且未用尽
   const exhausted = !byok && balance <= 0
-  // 到期提示取「还有余额且最先到期」的批次
   const activeBatches = snap.batches.filter((b) => b.remainingMilli > 0)
   const nearest = activeBatches.length
     ? activeBatches.reduce((a, b) => (a.expiresAt < b.expiresAt ? a : b))
@@ -138,8 +330,6 @@ export default function CreditsTab({
   const nearestSum = nearest
     ? activeBatches.filter((b) => b.expiresAt === nearest.expiresAt).reduce((s, b) => s + b.remainingMilli, 0)
     : 0
-  // 获取记录只展示获得(兑换/赠送/注册赠送),按时间倒序;
-  // 消耗记录不混入(2026-10-27 走查改版:联网搜索等扣费行出现在"获取"里是错的)
   const recordRows = snap.batches
     .map((b, i) => ({
       key: `b${i}`,
@@ -149,11 +339,11 @@ export default function CreditsTab({
       label: sourceLabel(t, b.source)
     }))
     .sort((a, b) => b.at - a.at)
-  // 近 7 天消耗:从第一个有消耗的日子起显示(前面零消耗的日期不占位),最右固定今天
   const daily = snap.daily ?? []
   const firstCostIdx = daily.findIndex((d) => d.costMilli > 0)
   const chartDays = firstCostIdx >= 0 ? daily.slice(firstCostIdx) : []
   const maxCost = Math.max(1, ...chartDays.map((d) => d.costMilli))
+  const locale = i18nLang()
 
   return (
     <div className="credits-tab">
@@ -170,12 +360,10 @@ export default function CreditsTab({
         (low || exhausted) && (
           <div className="credits-warnbar">
             {exhausted ? t('credits.warnExhausted') : t('credits.warnLow')}
-            {/* 输入框常驻后「去充值」改道:聚焦兑换码输入框 */}
             <button
               className="link-btn"
               onClick={() => {
-                codeRef.current?.scrollIntoView({ block: 'center' })
-                codeRef.current?.focus()
+                buyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
               }}
             >
               {t('credits.goTopUp')}
@@ -184,7 +372,6 @@ export default function CreditsTab({
         )
       )}
 
-      {/* 卡片化(2026-11-09 全设置页统一):灰色标题裸背景,余额/兑换/图表/记录进卡 */}
       <label className="field-label card-section-title">{t('credits.balanceTitle')}</label>
       <div className="credits-hero settings-card pad">
         <Coins size={22} />
@@ -205,9 +392,82 @@ export default function CreditsTab({
         </button>
       </div>
 
+      {/* 在线购买积分包(Waffo Pancake) */}
+      <label className="field-label card-section-title qmark-host">
+        {t('credits.buyTitle')}
+        <span
+          className="qmark"
+          data-tip={t('credits.buyHint')}
+          tabIndex={0}
+          aria-label={t('credits.buyHint')}
+        >
+          <CircleHelp size={13} />
+        </span>
+      </label>
+      <div ref={buyRef} className="settings-card pad">
+        <div className="credits-packs">
+          {CREDIT_PACKS.map((p) => {
+            const isBuying = buyingSku === p.sku
+            const isHighlighted = highlightSku === p.sku
+            return (
+              <div
+                key={p.sku}
+                className={`credits-pack${p.primary ? ' recommended' : ''}${isHighlighted ? ' highlighted' : ''}`}
+              >
+                <div className="credits-pack-top">
+                  <span className="credits-pack-name">{t(p.nameKey)}</span>
+                  {p.badgeKey && <span className="credits-pack-pill">{t(p.badgeKey)}</span>}
+                </div>
+                <div className="credits-pack-price num">{p.price}</div>
+                <div className="credits-pack-credits num">
+                  {t('credits.packCredits', { amount: p.total.toLocaleString(locale) })}
+                </div>
+                <div className="credits-pack-meta">
+                  <span>
+                    {t('credits.packBreakdown', {
+                      base: p.base.toLocaleString(locale),
+                      bonus: p.bonus.toLocaleString(locale)
+                    })}
+                  </span>
+                  <span>{t('credits.packValidDays', { days: p.days })}</span>
+                </div>
+                <button
+                  type="button"
+                  className={`btn sm${p.primary ? ' primary' : ''} credits-pack-btn`}
+                  disabled={buyingSku !== null || buyCooldown}
+                  onClick={() => void startCheckout(p.sku)}
+                >
+                  {isBuying ? <Loader2 size={13} className="spin" /> : <ExternalLink size={13} />}
+                  {isBuying ? t('credits.buying') : t('credits.buyBtn')}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <p className="hint credits-buy-foot">{t('credits.buyFoot')}</p>
+        {payNotice && (
+          <div className={`credits-pay-status ${payNotice.kind}`}>
+            {(payNotice.kind === 'waiting' || payNotice.kind === 'polling') && <Loader2 size={13} className="spin" />}
+            <span>
+              {payNotice.kind === 'waiting'
+                ? t('credits.payWaiting')
+                : payNotice.kind === 'polling'
+                  ? t('credits.payPolling')
+                  : payNotice.kind === 'arrived'
+                    ? t('credits.payArrived', {
+                        amount: (payNotice.deltaMilli / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })
+                      })
+                    : payNotice.kind === 'canceled'
+                      ? t('credits.payCanceled')
+                      : t('credits.payTimeout')}
+            </span>
+          </div>
+        )}
+        {buyError && <div className="wizard-error">{buyError}</div>}
+      </div>
+
       <label className="field-label card-section-title qmark-host">
         {t('credits.redeemTitle')}
-        {/* 积分包购买渠道提示(2026-11-09):与各页同款问号浮窗;间距走 .qmark-host 定标 */}
         <span
           className="qmark"
           data-tip={t('credits.redeemHint')}
@@ -217,12 +477,10 @@ export default function CreditsTab({
           <CircleHelp size={13} />
         </span>
       </label>
-      {/* 兑换码输入常驻(2026-11-09 走查):不再折叠成入口按钮,左标签右输入+兑换 */}
       <div className="settings-card pad">
         <div className="credits-redeem">
           <span className="toggle-title">{t('credits.codeLabel')}</span>
           <input
-            ref={codeRef}
             className="input"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -254,8 +512,6 @@ export default function CreditsTab({
                   className="credits-chart-col"
                   title={t('credits.chartTip', { date: d.date, amount: fmtMilli(d.costMilli) })}
                 >
-                  {/* 数值骑柱顶(2026-11-09 走查):与柱子同一百分比绝对定位,贴着柱顶浮动;
-                      零消耗也显 0(压在 3px 零线上方);柱子百分比基准=纯绘图区(plot) */}
                   <div className="credits-chart-plot">
                     <span className="credits-chart-val num" style={{ bottom: `calc(${pct}% + 3px)` }}>
                       {fmtMilli(d.costMilli)}

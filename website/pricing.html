@@ -604,6 +604,27 @@ img { max-width: 100%; }
   border-color: #CFC8B4;
   transform: translateY(-1px);
 }
+.cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 15px 24px;
+  border-radius: 999px;
+  background: #235B52;
+  border: 1px solid #1E4F47;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.cta-primary:hover {
+  background: #1B4941;
+  transform: translateY(-1px);
+}
 .cta-disabled {
   display: inline-flex;
   align-items: center;
@@ -1058,8 +1079,9 @@ img { max-width: 100%; }
       </div>
 
       <div>
-        <button type="button" class="cta-disabled" disabled>网页自助购买即将开放</button>
-        <p class="cta-note">当前可在客户端「设置 → 套餐与积分」使用兑换码充值</p>
+        <a id="buy-pack-cta" class="cta-primary" href="archipelago://credits/buy?sku=standard">在群岛客户端购买</a>
+        <p id="buy-pack-fallback" class="cta-note" hidden>未自动打开客户端？请先<a href="download.html" style="text-decoration:underline;text-underline-offset:3px;">下载安装群岛</a>，或在客户端「设置 → 套餐与积分」直接购买。</p>
+        <p class="cta-note">在客户端「设置 → 套餐与积分」支持在线购买与兑换码充值</p>
         <p class="cta-note">购买即表示同意<a href="terms.html" style="text-decoration:underline;text-underline-offset:3px;">服务条款</a>（含<a href="terms.html#s7" style="text-decoration:underline;text-underline-offset:3px;">退款政策</a>）与<a href="privacy.html" style="text-decoration:underline;text-underline-offset:3px;">隐私政策</a>，线上支付由 Waffo Pancake 处理。</p>
       </div>
     </section>
@@ -1143,7 +1165,7 @@ img { max-width: 100%; }
           <span class="faq-q-text">现在积分包怎么充值？</span>
           <span class="faq-q-icon" aria-hidden="true">+</span>
         </button>
-        <div class="faq-a" hidden>网页自助购买还在准备中。目前可以先通过「群岛联络站」获取兑换码，在客户端「设置 → 套餐与积分」输入就能立刻到账。</div>
+        <div class="faq-a" hidden>在客户端「设置 → 套餐与积分」选择档位即可跳转安全收银台在线购买，支付完成后自动入账；也继续支持通过「群岛联络站」获取兑换码充值。</div>
       </div>
 
       <div class="faq-item">
@@ -1187,6 +1209,8 @@ img { max-width: 100%; }
 <script>
 (function () {
   var packBtns = document.querySelectorAll('.pack-item');
+  var buyCta = document.getElementById('buy-pack-cta');
+  var buyFallback = document.getElementById('buy-pack-fallback');
   packBtns.forEach(function (btn) {
     btn.addEventListener('click', function () {
       packBtns.forEach(function (b) {
@@ -1195,8 +1219,21 @@ img { max-width: 100%; }
       });
       btn.classList.add('is-selected');
       btn.setAttribute('aria-checked', 'true');
+      var pack = btn.getAttribute('data-pack') || 'standard';
+      if (buyCta) buyCta.setAttribute('href', 'archipelago://credits/buy?sku=' + encodeURIComponent(pack));
     });
   });
+  if (buyCta && buyFallback) {
+    buyCta.addEventListener('click', function () {
+      var blurred = false;
+      var onBlur = function () { blurred = true; };
+      window.addEventListener('blur', onBlur, { once: true });
+      window.setTimeout(function () {
+        window.removeEventListener('blur', onBlur);
+        if (!blurred && !document.hidden) buyFallback.hidden = false;
+      }, 1500);
+    });
+  }
 
   var faqBtns = document.querySelectorAll('.faq-q');
   faqBtns.forEach(function (btn) {

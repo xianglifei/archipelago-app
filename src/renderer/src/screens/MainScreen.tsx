@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Waves } from 'lucide-react'
-import type { Bot, BootState, GroupInfo, SpaceInfo, TaskThreadInfo, UpdateState } from '@shared/types'
+import type { Bot, BootState, DeepLinkAction, GroupInfo, SpaceInfo, TaskThreadInfo, UpdateState } from '@shared/types'
 import {
   api,
   onBotsChanged,
+  onDeepLink,
   onFocusBot,
   onGroupsChanged,
   onOpenSettings,
@@ -45,6 +46,9 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
   // 左侧导航栏视图(2026-10-28):消息 = 既有界面;设置 = 导航栏右侧整区换成内嵌设置面板
   const [railView, setRailView] = useState<RailView>('messages')
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('island')
+  const [settingsNavSeq, setSettingsNavSeq] = useState(0)
+  const [deepLinkSignal, setDeepLinkSignal] = useState<{ seq: number; action: DeepLinkAction } | null>(null)
+  const deepLinkSeqRef = useRef(0)
   const [memoryScope, setMemoryScope] = useState<string | undefined>(undefined)
   const [profileBotId, setProfileBotId] = useState<string | null>(null)
   const [profileGroupId, setProfileGroupId] = useState<string | null>(null)
@@ -72,6 +76,26 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
 
   // 菜单栏「偏好设置…」(Cmd+,):导航栏「设置」同款行为,切到内嵌设置面板
   useEffect(() => onOpenSettings(() => setRailView('settings')), [])
+
+  // Deep Link(archipelago://pay/return 或 archipelago://credits/buy):
+  // 挂载即消费冷启动暂存事件并持续订阅实时唤起,切到设置 → 套餐与积分页签
+  useEffect(() => {
+    const handleAction = (action: DeepLinkAction): void => {
+      deepLinkSeqRef.current += 1
+      setDeepLinkSignal({ seq: deepLinkSeqRef.current, action })
+      setSettingsTab('credits')
+      setSettingsNavSeq((n) => n + 1)
+      setRailView('settings')
+    }
+    const off = onDeepLink(handleAction)
+    api
+      .deepLinkConsume()
+      .then((pending) => {
+        if (pending) handleAction(pending)
+      })
+      .catch(() => {})
+    return off
+  }, [])
 
   // 点击审批系统通知等场景:把视图切到卡所在的会话(与 switchView 同款粘滞逻辑);
   // 任务会话的审批卡带 threadId——切到任务视图而非居民单聊(2026-11-06「新建任务」);
@@ -154,6 +178,7 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
 
   function openSettings(tab: SettingsTab, memoryScope?: string): void {
     setSettingsTab(tab)
+    setSettingsNavSeq((n) => n + 1)
     setMemoryScope(memoryScope)
     setRailView('settings')
   }
@@ -165,7 +190,9 @@ export default function MainScreen({ initialBoot }: { initialBoot: BootState }) 
         <SettingsModal
           embedded
           initialTab={settingsTab}
+          navSeq={settingsNavSeq}
           initialMemoryScope={memoryScope}
+          deepLinkSignal={deepLinkSignal}
           updateBadge={!!update?.showBadge}
           onClose={() => setRailView('messages')}
           onSaved={(state) => setSpace(state.space)}

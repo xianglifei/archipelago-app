@@ -9,6 +9,7 @@
 //   绑定 git SHA 与版本)→ release.mjs 门禁读 manifest 而非工作树(防「先 dist 后改声明」错位)。
 export const REQUIRED_CAPABILITIES: Record<string, number> = {
   'account.devices.bind': 1,
+  'billing.checkout': 1,
   'billing.fifo': 1,
   'post.invites.landing': 1,
   'post.letters': 1,

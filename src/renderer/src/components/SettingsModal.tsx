@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Brain, CircleHelp, Coins, Palmtree, Settings, Sparkles, UserRound } from 'lucide-react'
-import type { SettingsState, UiLanguage } from '@shared/types'
+import type { DeepLinkAction, SettingsState, UiLanguage } from '@shared/types'
 import { api } from '../api'
 import { cacheTurnProcessPref, turnProcessPrefExpanded } from '../utils/turn-process-pref'
 import { useTranslation } from '../i18n'
@@ -21,23 +21,34 @@ export default function SettingsModal({
   onClose,
   onSaved,
   initialTab = 'island',
+  navSeq = 0,
   initialMemoryScope,
+  deepLinkSignal,
   updateBadge = false,
   embedded = false
 }: {
   onClose: () => void
   onSaved: (state: SettingsState) => void
   initialTab?: SettingsTab
+  /** 外部导航序号:递增时即使设置面板已挂载在其他页签也强制切到 initialTab */
+  navSeq?: number
   /** 记忆页签打开时预选的作用域(侧栏「岛主」入口跳到「岛主档案」用) */
   initialMemoryScope?: string
+  /** Deep Link 事件透传给 CreditsTab(支付回跳/官网唤起选包) */
+  deepLinkSignal?: { seq: number; action: DeepLinkAction } | null
   updateBadge?: boolean
   /** 内嵌模式(2026-10-28 导航栏方案):不套弹窗外壳,作为导航栏右侧整区面板渲染;内容与弹窗完全一致 */
   embedded?: boolean
-}) {
+}): React.ReactNode {
   const { t, i18n } = useTranslation()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   // 岛务页内部层(2026-11-13 BYOK):main=岛务本页 / byok=自带 DeepSeek Key 详情页
   const [islandPane, setIslandPane] = useState<IslandPane>('main')
+
+  useEffect(() => {
+    setTab(initialTab)
+    if (initialTab === 'island') setIslandPane('main')
+  }, [initialTab, navSeq])
   const [state, setState] = useState<SettingsState | null>(null)
   const [islandName, setIslandName] = useState('')
   const [ownerName, setOwnerName] = useState('')
@@ -233,6 +244,7 @@ export default function SettingsModal({
           ) : tab === 'credits' ? (
             <CreditsTab
               providerId={state?.model.providerId}
+              deepLinkSignal={deepLinkSignal}
               onOpenModelSource={() => {
                 setTab('island')
                 setIslandPane('main')

@@ -7,6 +7,11 @@ export function setMainWindow(win: BrowserWindow | null): void {
   mainWin = win
 }
 
+export function getMainWindow(): BrowserWindow | null {
+  if (!mainWin || mainWin.isDestroyed()) return null
+  return mainWin
+}
+
 export function getMainWebContents(): WebContents | null {
   if (!mainWin || mainWin.isDestroyed()) return null
   return mainWin.webContents

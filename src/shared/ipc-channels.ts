@@ -150,6 +150,8 @@ export const IPC = {
   AuthRefresh: 'arch:auth:refresh',
   CreditsGet: 'arch:credits:get',
   CreditsRedeem: 'arch:credits:redeem',
+  CreditsCheckout: 'arch:credits:checkout',
+  DeepLinkConsume: 'arch:deep-link:consume',
   AuthRequestCode: 'arch:auth:request-code',
   AuthVerify: 'arch:auth:verify',
   AuthClaimConfirm: 'arch:auth:claim-confirm',
@@ -225,6 +227,8 @@ export const EV = {
   UpdateState: 'ev:update:state',
   /** 菜单栏「偏好设置…」请求打开设置 */
   OpenSettings: 'ev:app:open-settings',
+  /** Deep Link(archipelago://pay/return 或 archipelago://credits/buy)派发给渲染端 */
+  DeepLink: 'ev:app:deep-link',
   /** 窗口最大化状态变化(2026-11-04 方案 C:Windows 自绘三键的 □/❐ 图标切换依据),payload=boolean */
   WindowMaximized: 'ev:window:maximized',
   /** 登录态变化(登录/绑定/登出/刷新),payload 为最新 SeaSessionState(登出为 null) */

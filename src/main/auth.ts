@@ -3,12 +3,12 @@
 //   账号即门——登录成功才挂载 accounts/<account_id>/ 数据根、才打开业务库;
 //   岛 = 账号×设备;绑定每次登录幂等重报,防漏绑;登出 = 删 current.json + 卸载数据根。
 
-import { net, safeStorage } from 'electron'
+import { net, safeStorage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import type { CreditsSnapshot, RedeemResult, SeaAccountInfo, SeaCodeResult, SeaDeviceInfo, SeaLoginNext, SeaSessionState, WizardGrantInfo } from '@shared/types'
+import type { CreditPackSku, CreditsCheckoutResult, CreditsSnapshot, RedeemResult, SeaAccountInfo, SeaCodeResult, SeaDeviceInfo, SeaLoginNext, SeaSessionState, WizardGrantInfo } from '@shared/types'
 import { getSpace } from './space'
 import { deviceFingerprint } from './device-fingerprint'
 import { metaGet, metaSet, closeDb } from './store'
@@ -16,6 +16,8 @@ import { accountDir, clearDataRoot, currentAccountFile, machineRoot, requireData
 import { migrateLegacyWorkspaces } from './workspace'
 import { closeAllMcp } from './mcp-manager'
 import { legacyDataExists, migrateLegacyToAccount, readLegacyIslandInfo, resumeInterruptedMigration } from './account-migration'
+import { getUiLanguage } from './ui-language'
+import { validateCheckoutUrl } from './deep-link-core'
 
 // 海域服务地址(主域 sea.qundao.app,sea.feixing.io 为别名共存);
 // 本地联调:仓库根目录 SEA_BASE_URL=http://127.0.0.1:8787 npm run dev
@@ -277,6 +279,19 @@ export async function redeemCredits(code: string): Promise<RedeemResult> {
   const result = await sea<RedeemResult>('/account/redeem', { method: 'POST', token, body: { code } })
   invalidateCreditsCache()
   return result
+}
+
+/** 发起在线积分包购买:主进程带登录态向海域服务签发收银台 URL,校验白名单域名后用系统浏览器打开 */
+export async function checkoutCredits(sku: CreditPackSku): Promise<CreditsCheckoutResult> {
+  const token = currentSeaToken()
+  if (!token) throw new SeaError('登录已失效,请重新登录', 'unauthorized', 401)
+  const data = await sea<{ checkoutUrl: string; orderId: string; sessionId: string; expiresAt: string }>(
+    '/account/credits/checkout',
+    { method: 'POST', token, body: { sku, locale: getUiLanguage() } }
+  )
+  const safeUrl = validateCheckoutUrl(data.checkoutUrl)
+  await shell.openExternal(safeUrl)
+  return { orderId: data.orderId, sessionId: data.sessionId, expiresAt: data.expiresAt }
 }
 
 // ---------- 服务端行 → 领域类型 ----------

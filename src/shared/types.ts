@@ -1055,6 +1055,18 @@ export interface RedeemResult {
   batchNote: string | null
 }
 
+export type CreditPackSku = 'credits-starter' | 'credits-standard' | 'credits-pro'
+
+export interface CreditsCheckoutResult {
+  orderId: string
+  sessionId: string
+  expiresAt: string
+}
+
+export type DeepLinkAction =
+  | { kind: 'pay-return'; status: 'success' | 'cancel'; orderId: string | null }
+  | { kind: 'credits-buy'; sku: CreditPackSku | null }
+
 export interface SeaSessionState {
   account: SeaAccountInfo
   devices: SeaDeviceInfo[]
@@ -1323,6 +1335,8 @@ export interface RendererApi {
   /** 积分快照(群岛通道;主进程 30s 缓存) */
   creditsGet(force?: boolean): Promise<CreditsSnapshot>
   creditsRedeem(code: string): Promise<RedeemResult>
+  creditsCheckout(sku: CreditPackSku): Promise<CreditsCheckoutResult>
+  deepLinkConsume(): Promise<DeepLinkAction | null>
   authState(): Promise<SeaSessionState | null>
   /** 联网刷新登录态(服务端会话失效时自动清除本机登录) */
   authRefresh(): Promise<SeaSessionState | null>

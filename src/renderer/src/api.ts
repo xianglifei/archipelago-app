@@ -1,4 +1,5 @@
 import { EV } from '@shared/ipc-channels'
+import type { DeepLinkAction } from '@shared/types'
 import type {
   AuthChangedEvent,
   ChatActivityEvent,
@@ -143,6 +144,10 @@ export function onUpdateState(cb: (e: UpdateStateEvent) => void): () => void {
 
 export function onOpenSettings(cb: () => void): () => void {
   return api.on(EV.OpenSettings, () => cb())
+}
+
+export function onDeepLink(cb: (action: DeepLinkAction) => void): () => void {
+  return api.on(EV.DeepLink, (d) => cb(d as DeepLinkAction))
 }
 
 /** 窗口最大化状态(方案 C 自绘三键):payload=boolean */

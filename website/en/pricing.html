@@ -568,6 +568,27 @@ img { max-width: 100%; }
   border-color: #CFC8B4;
   transform: translateY(-1px);
 }
+.cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 15px 24px;
+  border-radius: 999px;
+  background: #235B52;
+  border: 1px solid #1E4F47;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.cta-primary:hover {
+  background: #1B4941;
+  transform: translateY(-1px);
+}
 .cta-disabled {
   display: inline-flex;
   align-items: center;
@@ -1018,8 +1039,9 @@ img { max-width: 100%; }
       </div>
 
       <div>
-        <button type="button" class="cta-disabled" disabled>Web checkout coming soon</button>
-        <p class="cta-note">Redeem voucher codes in the app under “Settings → Credits”</p>
+        <a id="buy-pack-cta" class="cta-primary" href="archipelago://credits/buy?sku=standard">Buy in Archipelago App</a>
+        <p id="buy-pack-fallback" class="cta-note" hidden>App didn’t open? <a href="download.html" style="text-decoration:underline;text-underline-offset:3px;">Download Archipelago</a> or open “Settings → Credits” inside the app.</p>
+        <p class="cta-note">Online checkout and voucher code redemption are both available under “Settings → Credits”</p>
         <p class="cta-note">By purchasing, you agree to our <a href="terms.html" style="text-decoration:underline;text-underline-offset:3px;">Terms of Service</a> (including the <a href="terms.html#s7" style="text-decoration:underline;text-underline-offset:3px;">Refund Policy</a>) and <a href="privacy.html" style="text-decoration:underline;text-underline-offset:3px;">Privacy Policy</a>. Online payments are processed by Waffo Pancake.</p>
       </div>
     </section>
@@ -1103,7 +1125,7 @@ img { max-width: 100%; }
           <span class="faq-q-text">How do I top up credits right now?</span>
           <span class="faq-q-icon" aria-hidden="true">+</span>
         </button>
-        <div class="faq-a" hidden>Self-serve web checkout is on the way. For now, you can get a redemption code via the Archipelago Liaison desk in Post and redeem it under “Settings → Credits” for instant balance credit.</div>
+        <div class="faq-a" hidden>Open “Settings → Credits” in the Archipelago app, choose a pack, and complete checkout in your browser—credits arrive automatically. Voucher codes from the Archipelago Liaison desk are also supported.</div>
       </div>
 
       <div class="faq-item">
@@ -1147,6 +1169,8 @@ img { max-width: 100%; }
 <script>
 (function () {
   var packBtns = document.querySelectorAll('.pack-item');
+  var buyCta = document.getElementById('buy-pack-cta');
+  var buyFallback = document.getElementById('buy-pack-fallback');
   packBtns.forEach(function (btn) {
     btn.addEventListener('click', function () {
       packBtns.forEach(function (b) {
@@ -1155,8 +1179,21 @@ img { max-width: 100%; }
       });
       btn.classList.add('is-selected');
       btn.setAttribute('aria-checked', 'true');
+      var pack = btn.getAttribute('data-pack') || 'standard';
+      if (buyCta) buyCta.setAttribute('href', 'archipelago://credits/buy?sku=' + encodeURIComponent(pack));
     });
   });
+  if (buyCta && buyFallback) {
+    buyCta.addEventListener('click', function () {
+      var blurred = false;
+      var onBlur = function () { blurred = true; };
+      window.addEventListener('blur', onBlur, { once: true });
+      window.setTimeout(function () {
+        window.removeEventListener('blur', onBlur);
+        if (!blurred && !document.hidden) buyFallback.hidden = false;
+      }, 1500);
+    });
+  }
 
   var faqBtns = document.querySelectorAll('.faq-q');
   faqBtns.forEach(function (btn) {

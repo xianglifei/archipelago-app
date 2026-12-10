@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { statSync } from 'node:fs'
 import type {
-  ArtifactExportInput, ArtifactExportResult, ArtifactFeedbackInput, ArtifactFeedbackResult, ArtifactOpenInput, ArtifactReadResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
+  ArtifactExportInput, ArtifactExportResult, ArtifactFeedbackInput, ArtifactFeedbackResult, ArtifactOpenInput, ArtifactReadResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, CreditPackSku, CreditsCheckoutResult, DeepLinkAction, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
 } from '@shared/types'
 import { EV, IPC } from '@shared/ipc-channels'
 import { getProvider } from '@shared/providers'
@@ -108,7 +108,9 @@ import { audit } from './audit'
 import { getHiddenDms, getTurnProcessExpanded, setHiddenDms, listConversationPreviews, setTurnProcessExpanded } from './ui-state'
 import { getApiKey, setApiKey } from './secrets'
 import { getUiLanguage, setUiLanguage } from './ui-language'
-import { confirmClaim, creditsSnapshot, currentSeaToken, declineClaim, getAuthState, invalidateCreditsCache, logout as seaLogout, rebindIsland, redeemCredits, refreshAuthState, requestCode, resolveBoot, seaRelayBaseUrl, verifyLogin, wizardGrantInfo } from './auth'
+import { checkoutCredits, confirmClaim, creditsSnapshot, currentSeaToken, declineClaim, getAuthState, invalidateCreditsCache, logout as seaLogout, rebindIsland, redeemCredits, refreshAuthState, requestCode, resolveBoot, seaRelayBaseUrl, verifyLogin, wizardGrantInfo } from './auth'
+import { consumePendingDeepLink } from './deep-link'
+import { normalizePackSku } from './deep-link-core'
 import {
   getModelConfig,
   getSpace,
@@ -812,6 +814,14 @@ export function registerIpc(): void {
     if (!code || typeof code !== 'string') throw new Error('请输入兑换码')
     return await redeemCredits(code.trim())
   })
+
+  ipcMain.handle(IPC.CreditsCheckout, async (_e, sku: CreditPackSku): Promise<CreditsCheckoutResult> => {
+    const normalized = normalizePackSku(sku)
+    if (!normalized) throw new Error('无效的积分包规格')
+    return await checkoutCredits(normalized)
+  })
+
+  ipcMain.handle(IPC.DeepLinkConsume, (): DeepLinkAction | null => consumePendingDeepLink())
 
   ipcMain.handle(IPC.AuthState, (): SeaSessionState | null => getAuthState())
 
