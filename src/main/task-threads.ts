@@ -151,6 +151,19 @@ export function broadcastThreads(): void {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send(EV.ThreadsChanged)
 }
 
+// 看板联动监听(注册制,避免 task-threads↔kanban 循环依赖):
+// rename=手动改名或 rename_task 时同步关联卡片标题;close=结束归档任务会话时自动把未完成卡片标为已完成
+let threadRenameListener: ((threadId: string, title: string) => void) | null = null
+let threadCloseListener: ((threadId: string) => void) | null = null
+
+export function setThreadRenameListener(fn: ((threadId: string, title: string) => void) | null): void {
+  threadRenameListener = fn
+}
+
+export function setThreadCloseListener(fn: ((threadId: string) => void) | null): void {
+  threadCloseListener = fn
+}
+
 /** 给居民开一个新任务会话:落线程行 + 预建会话(空线程即上消息列表,不等第一条消息) */
 export function createTaskThread(botId: string): TaskThreadInfo {
   const bot = getBot(botId)
@@ -204,6 +217,13 @@ export function renameTaskThread(id: string, rawTitle: string): TaskThreadInfo {
   const updatedAt = nowIso()
   getDb().prepare('UPDATE task_threads SET title = ?, updated_at = ? WHERE id = ?').run(title, updatedAt, id)
   broadcastThreads()
+  if (threadRenameListener) {
+    try {
+      threadRenameListener(id, title)
+    } catch (err) {
+      console.error('[task-threads] 看板改名回调失败:', err)
+    }
+  }
   return { ...thread, title, updatedAt }
 }
 
@@ -211,6 +231,13 @@ export function renameTaskThread(id: string, rawTitle: string): TaskThreadInfo {
 export function closeTaskThread(id: string): void {
   getDb().prepare("UPDATE task_threads SET status = 'archived', updated_at = ? WHERE id = ?").run(nowIso(), id)
   broadcastThreads()
+  if (threadCloseListener) {
+    try {
+      threadCloseListener(id)
+    } catch (err) {
+      console.error('[task-threads] 看板结束回调失败:', err)
+    }
+  }
 }
 
 /** 标题起名的小模型 system 提示(输出语言随对话,长度与净化上限同源) */

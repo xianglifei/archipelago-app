@@ -81,7 +81,17 @@ vi.mock('../../src/main/steward', () => ({
 vi.mock('../../src/main/memory', () => ({ reviewTurn: async () => undefined }))
 vi.mock('../../src/main/groups', () => ({ busyGroupIds: () => new Set<string>() }))
 
-import { getTaskThread, TASK_THREADS_DDL } from '../../src/main/task-threads'
+import {
+  closeTaskThread,
+  createTaskThread,
+  getTaskThread,
+  renameTaskThread,
+  TASK_THREADS_DDL
+} from '../../src/main/task-threads'
+import { sendTaskThreadMessage } from '../../src/main/chat'
+import { getBot } from '../../src/main/bots'
+import { getOrCreateTaskSession, insertMessage } from '../../src/main/sessions'
+import { executeTool } from '../../src/main/tools'
 import { SKILLS_DDL } from '../../src/main/skills-core'
 import { TASKS_DDL } from '../../src/main/tasks'
 import { MCP_DDL } from '../../src/main/mcp-core'
@@ -488,5 +498,143 @@ describe('看板:工作目录绑定失败与启动清理', () => {
     const dup = await cardDone(a.id, fakeSender())
     expect(dup.ok).toBe(false)
     expect(dup.message).toBe('boardCardAlreadyFinishing')
+  })
+})
+
+describe('看板:与对话页任务会话及居民工具双向联动', () => {
+  it('对话页新建任务:空壳不建卡,发首条消息时懒落卡并随回合流转至待审阅', async () => {
+    const thread = createTaskThread('bot-ava')
+    expect(listCards()).toHaveLength(0)
+
+    state.script = [{ content: '收到,已经整理好了' }]
+    await sendTaskThreadMessage(thread.id, '帮我整理本周的照片素材', fakeSender())
+
+    const cards = listCards()
+    expect(cards).toHaveLength(1)
+    const card = cards[0]!
+    expect(card.threadId).toBe(thread.id)
+    expect(card.botId).toBe('bot-ava')
+    expect(card.body).toBe('帮我整理本周的照片素材')
+    expect(card.lastRunStartedAt).not.toBeNull()
+    expect(card.lastRunEndedAt).not.toBeNull()
+    expect(card.status).toBe('review')
+  })
+
+  it('标题双向同步:未手写标题优先读线程自动起名;侧栏/工具改名与卡片改名互相同步', async () => {
+    const thread = createTaskThread('bot-ava')
+    state.script = [{ content: '搞定' }]
+    await sendTaskThreadMessage(thread.id, '帮我把这周拍的海边照片全部挑出来做九宫格', fakeSender())
+
+    const card = listCards().find((c) => c.threadId === thread.id)!
+    // 模拟首轮自动起名直接写 task_threads.title
+    state.db!.prepare("UPDATE task_threads SET title = '海边照片九宫格' WHERE id = ?").run(thread.id)
+    expect(cardOf(card.id)!.displayTitle).toBe('海边照片九宫格')
+
+    // 侧栏或 rename_task 手改线程标题 → 同步写进卡片标题
+    renameTaskThread(thread.id, '海边精选')
+    expect(cardOf(card.id)!.title).toBe('海边精选')
+    expect(cardOf(card.id)!.displayTitle).toBe('海边精选')
+
+    // 反过来通过 updateCard 改卡标题 → 同步线程标题
+    updateCard(card.id, { title: '最终海边相册', body: card.body, botId: card.botId, workdirPath: card.workdirPath })
+    expect(getTaskThread(thread.id)?.title).toBe('最终海边相册')
+  })
+
+  it('已完成卡片在会话里继续追问时自动重开,回合落定回到待审阅', async () => {
+    const thread = createTaskThread('bot-ava')
+    state.script = [{ content: '第一轮完成' }, { content: '补充好了' }]
+    await sendTaskThreadMessage(thread.id, '写一版大纲', fakeSender())
+    const card = listCards().find((c) => c.threadId === thread.id)!
+
+    const doneRes = await cardDone(card.id, fakeSender())
+    expect(doneRes.ok).toBe(true)
+    expect(cardOf(card.id)!.status).toBe('done')
+
+    await sendTaskThreadMessage(thread.id, '再加一段结语', fakeSender())
+    const reopened = cardOf(card.id)!
+    expect(reopened.doneAt).toBeNull()
+    expect(reopened.status).toBe('review')
+  })
+
+  it('侧栏结束任务(closeTaskThread)自动把未完成关联卡片标为已完成', async () => {
+    const thread = createTaskThread('bot-ava')
+    state.script = [{ content: '完成' }]
+    await sendTaskThreadMessage(thread.id, '查一下天气', fakeSender())
+    const card = listCards().find((c) => c.threadId === thread.id)!
+    expect(card.status).toBe('review')
+
+    closeTaskThread(thread.id)
+    const closedCard = cardOf(card.id)!
+    expect(closedCard.status).toBe('done')
+    expect(closedCard.doneAt).not.toBeNull()
+    expect(closedCard.threadArchived).toBe(true)
+  })
+
+  it('居民 open_task 支持跨居民指派 assignee 与未知居民校验', async () => {
+    const now = new Date().toISOString()
+    state.db!
+      .prepare(
+        `INSERT INTO bots (id, name, role, persona, provider_id, model_id, is_main, color, permission, archetype, created_at, updated_at)
+         VALUES ('bot-momo', 'Momo', '管家', '', 'archipelago', 'glm-4.7', 1, '#555555', 'auto', '', ?, ?)`
+      )
+      .run(now, now)
+    const ava = getBot('bot-ava')!
+
+    const bad = await executeTool(
+      ava,
+      'open_task',
+      { purpose: '整理文档', assignee: '不存在的居民' },
+      { depth: 0, startReply: () => undefined }
+    )
+    expect(bad).toContain('没有叫')
+    expect(listCards()).toHaveLength(0)
+
+    const ok = await executeTool(
+      ava,
+      'open_task',
+      { title: '帮我核对账单', purpose: '核对本月账单明细', assignee: 'Momo' },
+      { depth: 0, startReply: () => undefined }
+    )
+    expect(ok).toContain('Momo')
+    expect(listCards()).toHaveLength(1)
+    expect(listCards()[0]).toMatchObject({
+      title: '帮我核对账单',
+      body: '核对本月账单明细',
+      botId: 'bot-momo',
+      status: 'todo'
+    })
+  })
+
+  it('一次性存量补卡:只补未归档且有用户消息的老线程,空壳与已归档不回填,删卡重启不复活', () => {
+    // 构造一个全新的未补卡老库(在 initKanban 之前写入三种老线程)
+    state.db = freshDb()
+    const tOpenWithMsg = createTaskThread('bot-ava')
+    renameTaskThread(tOpenWithMsg.id, '老任务')
+    const sOpen = getOrCreateTaskSession('bot-ava', tOpenWithMsg.id)
+    insertMessage(sOpen.id, 'user', '这是升级前发过的任务需求', null, false, 'chat')
+
+    // 空壳 open 线程(无用户消息)
+    createTaskThread('bot-ava')
+
+    // 已归档老线程(有用户消息)
+    const tArchived = createTaskThread('bot-ava')
+    const sArchived = getOrCreateTaskSession('bot-ava', tArchived.id)
+    insertMessage(sArchived.id, 'user', '已经归档的旧任务', null, false, 'chat')
+    closeTaskThread(tArchived.id)
+
+    initKanban()
+    const afterBackfill = listCards()
+    expect(afterBackfill).toHaveLength(1)
+    const backfilled = afterBackfill[0]!
+    expect(backfilled.threadId).toBe(tOpenWithMsg.id)
+    expect(backfilled.displayTitle).toBe('老任务')
+    expect(backfilled.body).toBe('这是升级前发过的任务需求')
+    expect(backfilled.status).toBe('review')
+
+    // 删掉补出来的卡片后模拟重启再调 initKanban:绝不复活
+    deleteCard(backfilled.id)
+    expect(listCards()).toHaveLength(0)
+    initKanban()
+    expect(listCards()).toHaveLength(0)
   })
 })
