@@ -13,6 +13,10 @@ import { closeAllMcp } from './mcp-manager'
 import { setMainWindow } from './main-window'
 import { handleDeepLinkUrl, registerProtocolClient, resetDeepLinkReady, setDeepLinkWindowFactory } from './deep-link'
 import { extractDeepLinkFromArgv } from './deep-link-core'
+import { registerArtifactSandboxProtocol, registerArtifactSandboxScheme } from './artifact-viewer'
+
+// 必须在 Electron 就绪前声明独立沙箱协议,供 Artifact 预览窗隔离宿主 CSP
+registerArtifactSandboxScheme()
 
 // dev 模式下宿主是 node_modules 里的 Electron.app,不设置的话菜单栏/通知/数据目录都会挂在 "Electron" 名下
 app.setName('群岛')
@@ -246,6 +250,7 @@ if (!gotLock) {
 } else {
   app.whenReady().then(() => {
     logDiag('app-ready')
+    registerArtifactSandboxProtocol()
     registerProtocolClient()
     setDeepLinkWindowFactory(() => {
       if (!mainWindow || mainWindow.isDestroyed()) createWindow()

@@ -5,13 +5,30 @@
 // - P1-A:居民调用 present_artifact 不强制弹新窗,但若窗口已开着则自动切换到最新呈递的作品;
 // - 读取边界与外链/导出收口到 artifactWindow webContents,主窗口渲染层不可调。
 
-import { BrowserWindow, dialog, shell } from 'electron'
+import { BrowserWindow, dialog, protocol, shell } from 'electron'
+import { randomBytes } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { EV, type ArtifactViewerLoadEvent } from '@shared/ipc-channels'
-import type { ArtifactExportInput, ArtifactExportResult, ArtifactOpenInput, ArtifactReadResult, ArtifactSource } from '@shared/types'
-import { ARTIFACT_MAX_BYTES, detectArtifactKindFromPath } from '@shared/artifact-core'
+import type {
+  ArtifactExportInput,
+  ArtifactExportResult,
+  ArtifactOpenInput,
+  ArtifactReadResult,
+  ArtifactSource,
+  ArtifactStageFrameInput,
+  ArtifactStageFrameResult
+} from '@shared/types'
+import {
+  ARTIFACT_HTML_CSP,
+  ARTIFACT_MAX_BYTES,
+  ARTIFACT_SANDBOX_SCHEME,
+  buildArtifactSandboxDocument,
+  buildArtifactSandboxUrl,
+  detectArtifactKindFromPath,
+  parseArtifactSandboxToken
+} from '@shared/artifact-core'
 import { looksBinary } from '@shared/md-reader-core'
 import { expandHomePath } from './md-reader'
 import { metaGet, metaSet } from './store'
@@ -31,6 +48,65 @@ let activeWatcher: FSWatcher | null = null
 let reloadTimer: ReturnType<typeof setTimeout> | null = null
 /** 按文件路径记住最近一次绑定来源:从改动文件卡/无来源入口重开同一作品时自动沿用 */
 let lastFileSource: { path: string; source: ArtifactSource } | null = null
+
+/** 独立沙箱协议暂存帧表:非本地协议响应独立 CSP 头,彻底隔离宿主窗口 default-src 'self' 继承 */
+const MAX_STAGED_FRAMES = 4
+const stagedFrames = new Map<string, string>()
+
+/** 须在 app.whenReady() 之前同步调用:声明独立标准安全协议以承载 Artifact 沙箱 iframe */
+export function registerArtifactSandboxScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: ARTIFACT_SANDBOX_SCHEME,
+      privileges: {
+        standard: true,
+        secure: true
+      }
+    }
+  ])
+}
+
+/** 须在 app.whenReady() 之后注册:仅放行内存暂存的 token 文档,并下发独立 ARTIFACT_HTML_CSP 响应头 */
+export function registerArtifactSandboxProtocol(): void {
+  protocol.handle(ARTIFACT_SANDBOX_SCHEME, (request) => {
+    if (request.method !== 'GET') {
+      return new Response('Method Not Allowed', { status: 405 })
+    }
+    const token = parseArtifactSandboxToken(request.url)
+    const html = token ? stagedFrames.get(token) : undefined
+    if (!html) {
+      return new Response('Not Found', { status: 404 })
+    }
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': ARTIFACT_HTML_CSP,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      }
+    })
+  })
+}
+
+/** 将 HTML/SVG 作品封装进带内层 CSP 与桥接脚本的沙箱文档并暂存,返回受控协议 URL */
+export function stageArtifactFrame(input: ArtifactStageFrameInput): ArtifactStageFrameResult {
+  if (!input || typeof input !== 'object') return { ok: false, reason: 'invalid' }
+  if (input.kind !== 'html' && input.kind !== 'svg') return { ok: false, reason: 'invalid' }
+  if (typeof input.content !== 'string') return { ok: false, reason: 'invalid' }
+  if (Buffer.byteLength(input.content, 'utf8') > ARTIFACT_MAX_BYTES) {
+    return { ok: false, reason: 'too-large' }
+  }
+  const html = buildArtifactSandboxDocument(input.kind, input.content)
+  const token = randomBytes(16).toString('hex')
+  stagedFrames.set(token, html)
+  while (stagedFrames.size > MAX_STAGED_FRAMES) {
+    const oldest = stagedFrames.keys().next().value
+    if (oldest === undefined) break
+    stagedFrames.delete(oldest)
+  }
+  return { ok: true, url: buildArtifactSandboxUrl(token) }
+}
 
 function clearFileWatch(): void {
   if (reloadTimer) {
@@ -212,6 +288,12 @@ export function openArtifactViewer(input: ArtifactOpenInput): void {
     if (url.startsWith('file://')) return
     event.preventDefault()
   })
+  // 子帧导航闸:仅放行同文档锚点跳转(#section)与受控沙箱协议帧,防止作品脚本把 iframe 跳往外站或 file://
+  win.webContents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame || details.isSameDocument) return
+    if (parseArtifactSandboxToken(details.url) !== null) return
+    details.preventDefault()
+  })
 
   win.webContents.on('did-finish-load', () => {
     if (pendingLoad && artifactWindow === win) {
@@ -237,6 +319,7 @@ export function openArtifactViewer(input: ArtifactOpenInput): void {
   })
   win.on('closed', () => {
     clearFileWatch()
+    stagedFrames.clear()
     artifactWindow = null
     pendingLoad = null
     lastFileSource = null

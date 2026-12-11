@@ -259,6 +259,16 @@ export type ArtifactFeedbackResult =
   | { ok: true }
   | { ok: false; reason: 'forbidden' | 'empty' | 'no-main-window' | 'target-missing' | 'busy' }
 
+/** Artifact 预览窗暂存独立沙箱协议帧的入参(仅 HTML 与 SVG 批注壳) */
+export interface ArtifactStageFrameInput {
+  kind: 'html' | 'svg'
+  content: string
+}
+
+export type ArtifactStageFrameResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: 'forbidden' | 'invalid' | 'too-large' }
+
 /** Artifact 独立预览窗读本机源码结果 */
 export type ArtifactReadResult =
   | { ok: true; kind: import('./artifact-core').ArtifactKind; content: string; size: number; mtimeMs: number }
@@ -1219,6 +1229,8 @@ export interface RendererApi {
   artifactViewerExport(input: ArtifactExportInput): Promise<ArtifactExportResult>
   /** Artifact 预览窗把批注或运行时报错发回来源居民会话(仅预览窗 webContents 可调) */
   artifactViewerSendFeedback(input: ArtifactFeedbackInput): Promise<ArtifactFeedbackResult>
+  /** Artifact 预览窗将 HTML/SVG 文档暂存至独立沙箱协议并返回一次性预览 URL(仅预览窗 webContents 可调) */
+  artifactViewerStageFrame(input: ArtifactStageFrameInput): Promise<ArtifactStageFrameResult>
   /** 在系统文件管理器中打开该居民的工作区目录(不存在先建);返回错误文案,空串 = 成功 */
   workspaceOpen(botId: string): Promise<string>
   /** 侧栏「已隐藏的对话」:被隐藏会话的居民 id 列表 */
