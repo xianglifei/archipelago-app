@@ -21,20 +21,23 @@ website/
 ├── whatsnew.html   # 中文新功能页(64KB;2026-11-04 上线,最近版本用户版更新日志;发新版后手工补一版)
 ├── terms.html      # 中文服务条款页(涵盖服务说明、账号、积分包有效期与退款、AI 输出与 IP、AUP、免责与联系方式)
 ├── privacy.html    # 中文隐私政策页(本地优先说明、收集范围、Waffo Pancake/模型商共享、保留期限、数据权利与未成年人保护)
+├── zh-tw/          # 繁體中文官網六頁(index/pricing/download/whatsnew/terms/privacy.html,複用 ../assets/* 與 ../invite-hero.webp)
 ├── en/             # 英文官网六页(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
-├── invite-landing.js # 邀请落地页 Worker(/i/<code>,支持中英双语自动识别与手动切换)
+├── ja/             # 日本語官網六頁(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
+├── ko/             # 한국어 官網六頁(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
+├── invite-landing.js # 邀请落地页 Worker(/i/<code>,支持简/繁/英/日/韩五语自动识别与手动切换)
 ├── assets/         # 外置图片(44 个,sha256 前 16 位命名;scripts/website-extract-assets.mjs 维护)
-├── _headers        # 安全头 + 中英文 HTML 短缓存(max-age=300) + /assets/* 一年 immutable 长缓存
+├── _headers        # 安全头 + 五语 HTML 短缓存(max-age=300) + /assets/* 一年 immutable 长缓存
 ├── wrangler.jsonc  # 部署配置(Workers assets + 邀请落地页 worker,qundao.app + www 双域名)
 └── README.md
 ```
 
-### 中英双语与语言自动识别
+### 五语支持与语言自动识别
 
-- **路径分工**：中文版位于根路径（`/`、`whatsnew.html`、`pricing.html`、`download.html`），英文版位于 `en/`（`/en/`、`en/whatsnew.html`、`en/pricing.html`、`en/download.html`）；`/i/<code>` 邀请落地页由 `invite-landing.js` 同源渲染中/英文。
-- **自动判断**：首次访问中文根页时，`<head>` 内联同步脚本按 `URL ?lang=` → 本地偏好（`localStorage['qundao-lang']` / Cookie `qd_lang`）→ 浏览器首选语言（`navigator.languages` / `navigator.language`）判断：英文或非中文环境自动跳转到对应 `/en/` 页；中文环境留在中文页；爬虫 UA 不跳转。直接访问 `/en/` 时不强制回跳中文（避免误伤有英文偏好的中文用户或直达英文外链）。
-- **手动切换与持久化**：顶栏（桌面与 ≤720px 窄屏均常驻「下载」左侧）提供 `EN` / `中文` 切换入口，点击后同时写入 `localStorage['qundao-lang']` 与 Cookie `qd_lang`（静态页与 `/i/<code>` Worker 共享同一偏好）。页脚为单层结构：左侧品牌图标与名称，右侧依次为联系邮箱、服务条款与隐私政策。
-- **维护约定**：改动导航、定价或发新版更新 `whatsnew.html` 时，须同步更新中文四页与 `en/` 下对应四页；`scripts/website-deploy.mjs` 会自动把 DMG 直链同步到 `download.html` 与 `en/download.html` 两页。
+- **路径分工**：简体中文位于根路径（`/`、`whatsnew.html`、`pricing.html`、`download.html`、`terms.html`、`privacy.html`），其余四种语言分别位于 `zh-tw/`（繁體中文）、`en/`（English）、`ja/`（日本語）、`ko/`（한국어）；`/i/<code>` 邀请落地页由 `invite-landing.js` 同源渲染五语。
+- **自动判断**：首次访问简体中文根页时，`<head>` 内联同步脚本按 `URL ?lang=` → 本地偏好（`localStorage['qundao-lang']` / Cookie `qd_lang`）→ 浏览器首选语言（`navigator.languages` / `navigator.language`）判断：`zh-TW`/`zh-HK`/`zh-MO`/`zh-Hant` 自动跳 `/zh-tw/`，`ja*` 跳 `/ja/`，`ko*` 跳 `/ko/`，`en*` 及其他未支持语种跳 `/en/`，`zh-CN`/`zh-SG` 等留在简体中文页；爬虫 UA 不跳转。直接访问子目录语言页时不强制回跳。
+- **手动切换与持久化**：顶栏（桌面与 ≤720px 窄屏均常驻「下载」左侧）提供五语下拉切换器（`简体中文` / `繁體中文` / `English` / `日本語` / `한국어`），点击后同时写入 `localStorage['qundao-lang']` 与 Cookie `qd_lang`（静态页与 `/i/<code>` Worker 共享同一偏好）。页脚为单层结构：左侧品牌图标与名称，右侧依次为联系邮箱、服务条款与隐私政策。
+- **维护约定**：改动导航、定价或发新版更新 `whatsnew.html` 时，须同步更新五语页面；`scripts/website-deploy.mjs` 会自动把 DMG 直链同步到全部五份 `download.html`。
 
 「新功能」页维护:内容口径=用户版 changelog(只挑用户看得见、会在乎的变更,与检查更新窗口的 user-notes 同源,取材口径见 CHANGELOG.md 头部约定);发新版后更新 whatsnew.html(新版本卡片插最上、旧的第 3 张移出、累计发版计数 +1)。「更多版本历史」入口暂隐藏(HTML 注释保留在页内),档案页 whatsnew-archive.html 刻意不存在于本目录(线上不可达),启用时按页内注释恢复。四页 header 导航与页脚布局共享同源 CSS 口径(wrap 1120/96、四页同源导航选择器),改导航样式须四页同步。导航六项(2026-12-03 起):首页/新功能/定价/文档(docs 外链)/开源仓库(GitHub 外链,插在文档与下载之间)/下载(nav-cta);2026-12-04 起两个外链统一 `target="_blank" rel="noopener noreferrer"` 新标签页打开并以 CSS `::after` 斜向上小箭头区分站内外;≤720px 窄屏采用纯 CSS 下拉菜单(零 JS,兼容 `script-src 'none'`),顶栏保留 Logo + 下载 + ☰ 按钮,其余 5 项收进毛玻璃下拉卡片。
 

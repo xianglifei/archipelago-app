@@ -21,6 +21,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const MDX = page.data.body;
   const markdownUrl = getPageMarkdownUrl(page).url;
   const editUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/${docsSourceDir}/${page.path}`;
+  const isEn = params.slug?.[0] === 'en';
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
@@ -40,18 +41,37 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       </DocsBody>
       {/* 文档会腐化:每页必须能看出「适用哪个版本、上次什么时候复核」 */}
       <div className="mt-14 border-t pt-4 text-xs text-fd-muted-foreground">
-        <p>
-          适用版本:{page.data.appliesTo}
-          <span className="mx-2">·</span>
-          最后更新:{page.data.updated}
-        </p>
-        <p className="mt-1">
-          发现写错或过时?点上方「编辑此页」提 PR,或在{' '}
-          <a className="text-fd-primary underline-offset-4 hover:underline" href={`${siteUrl}/docs/help/faq`}>
-            常见问题
-          </a>{' '}
-          里找到反馈入口。
-        </p>
+        {isEn ? (
+          <>
+            <p>
+              Applies to: {page.data.appliesTo}
+              <span className="mx-2">·</span>
+              Last updated: {page.data.updated}
+            </p>
+            <p className="mt-1">
+              Spot something outdated? Click Edit on GitHub above to open a PR, or reach us at{' '}
+              <a className="text-fd-primary underline-offset-4 hover:underline" href="mailto:support@qundao.app">
+                support@qundao.app
+              </a>
+              .
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              适用版本:{page.data.appliesTo}
+              <span className="mx-2">·</span>
+              最后更新:{page.data.updated}
+            </p>
+            <p className="mt-1">
+              发现写错或过时?点上方「编辑此页」提 PR,或在{' '}
+              <a className="text-fd-primary underline-offset-4 hover:underline" href={`${siteUrl}/docs/help/faq`}>
+                常见问题
+              </a>{' '}
+              里找到反馈入口。
+            </p>
+          </>
+        )}
       </div>
     </DocsPage>
   );

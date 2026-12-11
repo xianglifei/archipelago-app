@@ -1,0 +1,59 @@
+---
+title: Archipelago Docs (English)
+description: Essential English guides for Archipelago—quick start, pricing & credits, and permissions & approvals.
+updated: '2026-12-11'
+appliesTo: 'v1.11.0+'
+---
+
+**Archipelago** is a local desktop AI team that lives on your computer. Your AI residents each have their own name, personality, role, memory, skills, and workspace—and they collaborate via direct messages, group chats, and a shared Kanban board while keeping your data on your machine.
+
+Because residents can read and write local files, run terminal commands, search the web, and execute scheduled jobs on your behalf, this English core guide focuses on the three things every new user needs first.
+
+![Archipelago workspace preview](/images/main-workspace.png)
+
+## Core English Guides
+
+<Cards>
+  <Card
+    title="Quick Start"
+    href="/docs/en/quick-start"
+    description="Install on macOS or Windows, sign in with email code, invite residents, and run your first task thread in 5 minutes."
+  />
+  <Card
+    title="Pricing, Credits & BYOK"
+    href="/docs/en/credits"
+    description="How credit packs work ($19 / $49 / $99), credit metering, balance alerts, and switching to your own DeepSeek API key."
+  />
+  <Card
+    title="Permissions & Approvals"
+    href="/docs/en/permissions"
+    description="Semi-auto vs. Full-auto modes, the Approval Card shortcuts, workspace boundaries, Git worktree isolation, and privacy."
+  />
+</Cards>
+
+## Key Terminology
+
+Archipelago uses a few specific terms throughout the app. Knowing them upfront makes everything easier to follow:
+
+| Term | Meaning |
+| --- | --- |
+| **Island** | One island = one account × one device. Signing in on another computer creates a separate island; local data is never synced to the cloud. |
+| **Owner** | You—the sole permission holder and final decision-maker on every approval. |
+| **Resident** | An AI bot living on your island, with its own name, role, personality archetype, role prompt, memory, skills, and role workspace. |
+| **Role Workspace / Task Workspace** | Each resident's default real directory on disk (under `~/群岛/` or your chosen folder). A task thread can additionally bind its own **Task Workspace** or an isolated Git worktree. |
+| **Approval Card** | In Semi-auto mode, the decision panel that replaces the chat composer whenever a resident attempts a risky command or writes outside its workspace. |
+| **Task Thread** | An isolated conversation dedicated to a single piece of work ("New Task" in the sidebar). One topic, one clean context. |
+| **Scheduled Task** | A time-driven job a resident runs automatically on a schedule (e.g., a daily morning news digest), managed in the **Automations** view. |
+| **Kanban** | Your island-wide board of to-do cards. Every card links two-way to a dedicated Task Thread and moves across columns as residents do real work. |
+| **Skill Card** | A reusable playbook (`SKILL.md` + optional scripts) that residents can create, learn from each other, or install from the Skill Center. |
+
+<Callout type="warn" title="Task Thread vs. Scheduled Task">
+In Archipelago, **Task Thread** means a context-isolated conversation for one specific assignment, while **Scheduled Task** means an automated recurring or timed job managed in **Automations**. These docs always use the full terms to avoid ambiguity.
+</Callout>
+
+## Links & Support
+
+- Download the latest installer: **[qundao.app/en/download](https://qundao.app/en/download.html)**
+- Pricing overview: **[qundao.app/en/pricing](https://qundao.app/en/pricing.html)**
+- Full Chinese documentation: **[中文文档首页](/docs)**
+- Feedback & bug reports: [GitHub Issues](https://github.com/xianglifei/archipelago-app/issues) or email `support@qundao.app`.

@@ -45,5 +45,71 @@
   Cache-Control: public, max-age=300
 /en/privacy.html
   Cache-Control: public, max-age=300
+/zh-tw/
+  Cache-Control: public, max-age=300
+/zh-tw/pricing
+  Cache-Control: public, max-age=300
+/zh-tw/pricing.html
+  Cache-Control: public, max-age=300
+/zh-tw/download
+  Cache-Control: public, max-age=300
+/zh-tw/download.html
+  Cache-Control: public, max-age=300
+/zh-tw/whatsnew
+  Cache-Control: public, max-age=300
+/zh-tw/whatsnew.html
+  Cache-Control: public, max-age=300
+/zh-tw/terms
+  Cache-Control: public, max-age=300
+/zh-tw/terms.html
+  Cache-Control: public, max-age=300
+/zh-tw/privacy
+  Cache-Control: public, max-age=300
+/zh-tw/privacy.html
+  Cache-Control: public, max-age=300
+/ja/
+  Cache-Control: public, max-age=300
+/ja/pricing
+  Cache-Control: public, max-age=300
+/ja/pricing.html
+  Cache-Control: public, max-age=300
+/ja/download
+  Cache-Control: public, max-age=300
+/ja/download.html
+  Cache-Control: public, max-age=300
+/ja/whatsnew
+  Cache-Control: public, max-age=300
+/ja/whatsnew.html
+  Cache-Control: public, max-age=300
+/ja/terms
+  Cache-Control: public, max-age=300
+/ja/terms.html
+  Cache-Control: public, max-age=300
+/ja/privacy
+  Cache-Control: public, max-age=300
+/ja/privacy.html
+  Cache-Control: public, max-age=300
+/ko/
+  Cache-Control: public, max-age=300
+/ko/pricing
+  Cache-Control: public, max-age=300
+/ko/pricing.html
+  Cache-Control: public, max-age=300
+/ko/download
+  Cache-Control: public, max-age=300
+/ko/download.html
+  Cache-Control: public, max-age=300
+/ko/whatsnew
+  Cache-Control: public, max-age=300
+/ko/whatsnew.html
+  Cache-Control: public, max-age=300
+/ko/terms
+  Cache-Control: public, max-age=300
+/ko/terms.html
+  Cache-Control: public, max-age=300
+/ko/privacy
+  Cache-Control: public, max-age=300
+/ko/privacy.html
+  Cache-Control: public, max-age=300
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

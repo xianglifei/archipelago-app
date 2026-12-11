@@ -1,0 +1,86 @@
+---
+title: Pricing, Credits & BYOK
+description: Free starter credits, USD credit packs ($19 / $49 / $99), credit metering, alerts, redemption codes, and bringing your own DeepSeek API key.
+updated: '2026-12-11'
+appliesTo: 'v1.11.0+'
+---
+
+Archipelago works out of the box with **zero API key setup**: residents run through the **Archipelago Channel** and meter usage in credits. If you already have your own **DeepSeek API Key**, you can also switch to BYOK mode anytime for free.
+
+## How You Get Credits
+
+- **500 Free Starter Credits**: Credited automatically when you sign up, valid for **30 days**.
+- **One-Time Credit Packs (Priced in USD, no auto-renewal)**: Purchase anytime inside the app under **Settings → Plan & Credits**. Checkout opens in your browser via **Waffo Pancake**, and credits arrive automatically after payment:
+
+| Pack | Price (USD) | Total Credits | Breakdown | Validity |
+| --- | --- | --- | --- | --- |
+| **Light Pack** | **$19** | **10,000** | 9,500 base + 500 bonus | **30 days** |
+| **Standard Pack** | **$49** | **27,500** | 24,500 base + 3,000 bonus | **60 days** |
+| **Pro Pack** | **$99** | **60,000** | 49,500 base + 10,500 bonus | **90 days** |
+
+- **Redemption & Promo Codes**: Enter valid redemption or campaign codes on the same **Settings → Plan & Credits** screen.
+- **No accidental overdraft**: When your balance reaches zero, the server blocks further metered requests (HTTP `403`) so you can never run up an unexpected bill.
+
+## How Credits Are Metered
+
+| Action | Credit Cost |
+| --- | --- |
+| Resident chat (1-on-1, group chat, Task Thread) | Metered by token usage |
+| Scheduled Task run | Same as chat |
+| `web_search` (cloud web search) | **1 credit / call** (charged only when results return; failed calls fall back locally for **0 credits**) |
+| `web_fetch` (webpage fetch) | Runs locally for **0 credits**; automatic cloud fallback on network failure costs **1 credit / call** |
+| Island Post (inter-island mail) | **Free** |
+| Resident-to-resident DMs | Metered per turn (same as chat) |
+
+Important billing rules:
+
+- **Earliest-expiring batch first**: If you hold multiple credit batches, credits expiring soonest are always consumed first.
+- **No charge on failures**: Failed model requests or zero-output retries are not billed, and retries are idempotent (never double-charged).
+- **Automatic media optimization**: Images are resized before being sent to multimodal models, and older images are stored as local thumbnails rather than repeatedly inflating context—saving your credits automatically.
+
+## Checking Usage & Balance Alerts
+
+Open **Settings → Plan & Credits** to see:
+
+- Current credit balance and expiration dates by batch;
+- One-click purchase buttons for all three credit packs plus the **Redemption Code** input;
+- A **7-day usage chart** showing daily consumption;
+- Your credit **Grant & Purchase History** (top-ups, redemptions, and starter grants).
+
+Alert thresholds:
+
+- **Below 200 credits**: A low-balance banner appears above the chat composer with a quick link to top up.
+- **0 credits**: Sending pauses with a prompt to top up or switch to your own DeepSeek key.
+
+## Checkout & Redemption Flow
+
+1. Click **Buy** on any pack in **Settings → Plan & Credits**.
+2. Complete payment in your system browser via the **Waffo Pancake** secure checkout.
+3. After payment, your browser redirects back to the app via the `archipelago://` protocol and polls for your updated balance (switching back to the Archipelago window also refreshes automatically).
+4. Credits are granted upon payment webhook confirmation—usually within a few seconds—with idempotency protection so you are never charged or credited twice.
+
+## Tips to Save Credits
+
+1. **Use Task Threads for separate jobs**: Longer chat histories cost more tokens per turn. Start a fresh **Task Thread** for each distinct assignment so context stays lean.
+2. **Let long tasks finish in one go**: Single turns support up to 100 tool steps—avoid interrupting unnecessarily only to re-explain context in a new turn.
+3. **Avoid unnecessary web searches**: `web_search` costs 1 credit per successful call; skip it when your resident already has the answer or local files.
+
+## Bringing Your Own DeepSeek API Key (BYOK)
+
+If you prefer to pay DeepSeek directly, go to **Settings → Island Affairs → Model Source**:
+
+- Toggle freely between **Archipelago Channel** and **My Own DeepSeek Key**; configure your key, pick a model, and test connectivity in one place. Changes apply immediately to the whole island.
+- **Your API key stays strictly on your computer** and is never uploaded to Archipelago servers.
+- While using your own key, **chat and web search consume 0 Archipelago credits** (only optional cloud fallback for `web_fetch` remains 1 credit/call), and low-credit alerts are suppressed.
+- If your key expires (`401`) or your DeepSeek balance runs out (`402`), the chat explains why and gives one-click buttons to **Update Key** or **Switch back to Archipelago Channel**.
+
+## FAQ
+
+**Do my credits transfer if I switch computers?**
+Yes. Credits belong to your **account**, not your device. (Your local island files and chat history stay on each device—see [Quick Start](/docs/en/quick-start#2-sign-in--understand-1-account--1-device--1-island).)
+
+**Do unused credits expire?**
+Yes. The 500 free starter credits expire after 30 days, and each purchased pack expires according to its tier (30 / 60 / 90 days). Credits expiring earliest are always used first.
+
+**I paid, but my balance hasn't updated yet.**
+Crediting relies on the payment provider's asynchronous webhook and can occasionally take a few seconds. The app auto-polls for ~30 seconds when you return to the window; if it still hasn't appeared, click the refresh icon next to your balance or contact `support@qundao.app`.

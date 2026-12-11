@@ -90,9 +90,9 @@ npm run dist
 | `src/renderer/` | React 界面：聊天、看板、自动化、邮局、技能中心、设置 |
 | `src/shared/` | 主进程与界面共享的类型、协议与目录 |
 | `tests/` | Vitest 单元与集成测试 |
-| `docs/` | 官方文档站（[docs.qundao.app](https://docs.qundao.app)，fumadocs 静态导出） |
+| `docs/` | 官方文档站（[docs.qundao.app](https://docs.qundao.app)，fumadocs 静态导出，含中文全站与英文核心上手文档 `/docs/en`） |
 | `docs/readme/` | README 配图与生成方式 |
-| `website/` | 官网静态站（中英双语六页：首页、新功能、定价、下载、服务条款、隐私政策，全站页脚公示支持邮箱与法律条款，自动按浏览器语言跳转并支持手动切换、美元统一计价、窄屏折叠导航 + Cloudflare Workers 部署配置与双语邀请落地页） |
+| `website/` | 官网静态站（简体中文 / 繁體中文 / English / 日本語 / 한국어 五语六页：首页、新功能、定价、下载、服务条款、隐私政策，全站页脚公示支持邮箱与法律条款，自动按浏览器语言跳转并支持下拉手动切换、美元统一计价、窄屏折叠导航 + Cloudflare Workers 部署配置与五语邀请落地页） |
 | `scripts/` | 发版、官网、素材等工程脚本 |
 
 ## 下载与反馈
