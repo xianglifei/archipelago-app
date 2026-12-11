@@ -7,6 +7,14 @@
 <p align="center">一支住在你电脑里的 AI Bot 团队。</p>
 
 <p align="center">
+  <strong>简体中文</strong>
+  &nbsp;·&nbsp; <a href="./README.zh-TW.md">繁體中文</a>
+  &nbsp;·&nbsp; <a href="./README.en.md">English</a>
+  &nbsp;·&nbsp; <a href="./README.ja.md">日本語</a>
+  &nbsp;·&nbsp; <a href="./README.ko.md">한국어</a>
+</p>
+
+<p align="center">
   macOS / Windows
   &nbsp;·&nbsp; <a href="https://qundao.app/download"><strong>下载</strong></a>
   &nbsp;·&nbsp; <a href="https://qundao.app/pricing">定价</a>
