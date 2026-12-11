@@ -14,4 +14,4 @@
 
 界面或文案有较大变化时，顺手更新 `app-mock.html` 再重新出图。
 
-官网英文版（`website/en/index.html`）的两张英文界面示意图源码位于同目录 `app-mock-en.html` 与 `group-mock-en.html`，渲染后经 `cwebp -q 90 -m 6` 压缩并以 SHA-256 前 16 位十六进制命名放入 `website/assets/`。
+官网多语言版（`website/{zh-tw,en,ja,ko}/index.html`）的两张软件界面示意图源码位于同目录 `app-mock-{zh-tw,en,ja,ko}.html` 与 `group-mock-{zh-tw,en,ja,ko}.html`，渲染后经 WebP（quality 90、method 6）压缩并以 SHA-256 前 16 位十六进制命名放入 `website/assets/`。
