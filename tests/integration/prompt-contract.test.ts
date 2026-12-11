@@ -5,12 +5,11 @@
 // 稳定的验收)。夹具走内存库 + 空官方目录(官方 seed 是业务数据,不进 golden)。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
-import type { OfficialSkillCard } from '@shared/types'
-import type { Bot, SpaceInfo } from '@shared/types'
+import type { Bot, OfficialSkillCard, SpaceInfo, UiLanguage } from '@shared/types'
 
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
-  lang: 'zh' as 'zh' | 'en',
+  lang: 'zh' as UiLanguage,
   catalog: { revision: 1, skills: [] as OfficialSkillCard[] }
 }))
 
@@ -48,6 +47,7 @@ import {
   buildGroupSystemPrompt,
   buildSystemPrompt,
   buildSystemPromptParts,
+  cannedWelcome,
   type RosterEntry
 } from '../../src/main/prompts'
 import { SKILLS_DDL } from '../../src/main/skills-core'
@@ -273,14 +273,33 @@ describe('结构断言(FR-1):段序与防线句', () => {
   })
 })
 
-describe('双语(FR-4):en 界面切换头行与语言行', () => {
+describe('五语(FR-4):界面语言切换头行、语言行与开场白', () => {
   it('S2 头行与 S1 语言行随界面语言切换', () => {
     state.lang = 'en'
-    const { stable, runtime } = buildSystemPromptParts(momo, space, roster)
-    expect(stable).toContain('reply in English by default')
-    expect(stable).not.toContain('- 用中文交流。')
-    expect(runtime.startsWith('[Current state')).toBe(true)
-    expect(runtime).toContain('permission level')
+    const enParts = buildSystemPromptParts(momo, space, roster)
+    expect(enParts.stable).toContain('reply in English by default')
+    expect(enParts.stable).not.toContain('- 用中文交流。')
+    expect(enParts.runtime.startsWith('[Current state')).toBe(true)
+    expect(enParts.runtime).toContain('permission level')
+
+    state.lang = 'zh-tw'
+    const twParts = buildSystemPromptParts(momo, space, roster)
+    expect(twParts.stable).toContain('繁體中文')
+    expect(twParts.stable).not.toContain('- 用中文交流。')
+    expect(twParts.runtime.startsWith('[目前狀態')).toBe(true)
+    expect(cannedWelcome(space)).toContain('新增居民')
+
+    state.lang = 'ja'
+    const jaParts = buildSystemPromptParts(momo, space, roster)
+    expect(jaParts.stable).toContain('reply in natural Japanese by default')
+    expect(jaParts.runtime.startsWith('[現在の状態')).toBe(true)
+    expect(cannedWelcome(space)).toContain('新しい住民')
+
+    state.lang = 'ko'
+    const koParts = buildSystemPromptParts(momo, space, roster)
+    expect(koParts.stable).toContain('reply in natural Korean by default')
+    expect(koParts.runtime.startsWith('[현재 상태')).toBe(true)
+    expect(cannedWelcome(space)).toContain('새 주민')
   })
 })
 

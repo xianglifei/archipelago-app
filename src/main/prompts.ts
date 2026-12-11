@@ -37,9 +37,18 @@ const ARCHETYPE_GUARD =
  *  明示「以本条为准」——历史里残留的旧名册/旧档位/旧技能清单一律作废,
  *  与 §说话风格里「旧口径数字以当前系统提示为准」同源但覆盖运行时事实 */
 function runtimeHeaderLine(): string {
-  return getUiLanguage() === 'en'
-    ? '[Current state · Your live status follows — familiarity, resident roster, skills and connectors, permission level. It updates as the island changes; any older roster, permission level, or skill list seen earlier in the conversation is superseded by this message.]'
-    : '[当前状态 · 以下随岛上变化即时更新——熟络档位、居民名册、技能与连接器、权限档位;历史消息里出现过的旧名册、旧档位、旧技能清单一律作废,以本条为准]'
+  switch (getUiLanguage()) {
+    case 'zh-tw':
+      return '[目前狀態 · 以下隨島上變化即時更新——熟絡檔位、居民名冊、技能與連接器、權限檔位；歷史訊息裡出現過的舊名冊、舊檔位、舊技能清單一律作廢，以本條為準]'
+    case 'en':
+      return '[Current state · Your live status follows — familiarity, resident roster, skills and connectors, permission level. It updates as the island changes; any older roster, permission level, or skill list seen earlier in the conversation is superseded by this message.]'
+    case 'ja':
+      return '[現在の状態 · 親密度・住民名簿・スキルとコネクター・権限レベルなど最新の状況です。島の状況に応じて即時更新され、過去の会話にある古い名簿・権限・スキル一覧はすべて本メッセージで上書きされます]'
+    case 'ko':
+      return '[현재 상태 · 친밀도, 주민 명단, 스킬 및 커넥터, 권한 등급 등 최신 상태입니다. 섬의 변화에 따라 즉시 갱신되며, 이전 대화에 나온 오래된 명단·권한·스킬 목록은 모두 이 메시지로 대체됩니다]'
+    default:
+      return '[当前状态 · 以下随岛上变化即时更新——熟络档位、居民名册、技能与连接器、权限档位;历史消息里出现过的旧名册、旧档位、旧技能清单一律作废,以本条为准]'
+  }
 }
 
 /** S1 稳定核:只含慢变事实(身份/岛/分工/性格块),规则行措辞变更需同步 golden 快照 */
@@ -115,12 +124,19 @@ export function buildStablePrompt(bot: Bot, space: SpaceInfo | null): string {
     '- 当你为岛主写出了需要可视化渲染或交互预览的成品文件(单文件 HTML 原型/仪表盘/小工具/汇报页、SVG 图形、Mermaid 图表)时,写完后调用 present_artifact(path/title/summary)把它呈递成对话成品卡片,方便岛主在独立预览窗打开;后续岛主让你修改同一作品时直接 edit_file/write_file 改原文件即可,预览窗会自动刷新。普通工程源码修改、纯文本或 .md 文档不要调用 present_artifact。'
   )
 
-  // 双语(2026-10-30):界面语言=en 时改发英文语言跟随指令——居民世界文本(工具结果/公约底稿)保持中文,
-  // 模型读中文工具结果、用英文回复;岛主中途换语言则跟随岛主
+  // 五语(2026-10-30 双语;2026-12-11 扩至五语):居民世界文本(工具结果/公约底稿)保持中文,
+  // 界面为非简中时发语言跟随指令,模型读中文工具结果、用对应界面语言回复;岛主中途换语言则跟随岛主
+  const uiLang = getUiLanguage()
   const langLine =
-    getUiLanguage() === 'en'
-      ? '- The island owner’s interface language is English: reply in English by default. If the owner writes in another language, switch to match them. Keep proper nouns (resident and island names) as-is; when you must reference a Chinese-only term, render it naturally in English rather than romanizing it.'
-      : '- 用中文交流。'
+    uiLang === 'zh-tw'
+      ? '- 島主的介面語言是繁體中文：預設以自然流暢的繁體中文（台灣常用詞彙與全形標點）回覆；若島主改用其他語言交流，則跟隨島主的語言。專有名詞（居民與島名）保持原樣。'
+      : uiLang === 'en'
+        ? '- The island owner’s interface language is English: reply in English by default. If the owner writes in another language, switch to match them. Keep proper nouns (resident and island names) as-is; when you must reference a Chinese-only term, render it naturally in English rather than romanizing it.'
+        : uiLang === 'ja'
+          ? '- The island owner’s interface language is Japanese: reply in natural Japanese by default. If the owner writes in another language, switch to match them. Keep proper nouns (resident and island names) as-is; when you must reference a Chinese-only term, render it naturally in Japanese rather than romanizing it.'
+          : uiLang === 'ko'
+            ? '- The island owner’s interface language is Korean: reply in natural Korean by default. If the owner writes in another language, switch to match them. Keep proper nouns (resident and island names) as-is; when you must reference a Chinese-only term, render it naturally in Korean rather than romanizing it.'
+            : '- 用中文交流。'
   lines.push(
     '- 不确定的事直说"我不确定",绝不编造细节;',
     langLine,
@@ -259,13 +275,31 @@ export function buildGroupSystemPrompt(
 export function cannedWelcome(space: SpaceInfo | null): string {
   const owner = space?.ownerName?.trim() || '岛主'
   const island = space?.name?.trim() || '群岛'
-  // 双语(2026-10-30):开场白直接进 UI 气泡,属界面文案,出中英两版
-  if (getUiLanguage() === 'en') {
-    const ownerEn = owner === '岛主' ? 'Owner' : owner
-    const islandEn = island === '群岛' ? 'the island' : `“${island}”`
-    return `Hi ${ownerEn}! I’m Momo, the first resident of ${islandEn}. Anything on this island, big or small, you can come to me.\n\nThe island is still empty — you can ask me to invite residents to move in, or tap the “＋” button and choose “New resident”. Whatever you’d like to do, just tell me.`
+  // 五语(2026-10-30 双语;2026-12-11 五语):开场白直接进 UI 气泡,属界面文案
+  switch (getUiLanguage()) {
+    case 'zh-tw': {
+      const ownerTw = owner === '岛主' ? '島主' : owner
+      const islandTw = island === '群岛' ? '群島' : island
+      return `你好，${ownerTw}！我是 Momo，「${islandTw}」的第一位居民，往後島上大大小小的事都可以找我。\n\n現在島上還空著，你可以直接讓我邀請居民入住，也可以點左上角的加號「新增居民」。想做什麼，直接跟我說就好。`
+    }
+    case 'en': {
+      const ownerEn = owner === '岛主' ? 'Owner' : owner
+      const islandEn = island === '群岛' ? 'the island' : `“${island}”`
+      return `Hi ${ownerEn}! I’m Momo, the first resident of ${islandEn}. Anything on this island, big or small, you can come to me.\n\nThe island is still empty — you can ask me to invite residents to move in, or tap the “＋” button and choose “New resident”. Whatever you’d like to do, just tell me.`
+    }
+    case 'ja': {
+      const ownerJa = owner === '岛主' ? 'オーナー' : owner
+      const islandJa = island === '群岛' ? 'この島' : `「${island}」`
+      return `こんにちは、${ownerJa}さん！${islandJa}の最初の住民、Momo です。島のことなら大小問わず何でも声をかけてくださいね。\n\n今はまだ島が空いているので、私に頼んで新しい住民を招いてもらってもいいですし、左上の「＋」から「新しい住民」を選ぶこともできます。やりたいことがあれば、そのまま話しかけてください。`
+    }
+    case 'ko': {
+      const ownerKo = owner === '岛主' ? '오너' : owner
+      const islandKo = island === '群岛' ? '이 섬' : `‘${island}’`
+      return `안녕하세요, ${ownerKo}님! ${islandKo}의 첫 번째 주민 Momo예요. 섬의 크고 작은 일은 무엇이든 편하게 말씀해 주세요.\n\n지금은 섬이 아직 비어 있어요. 저에게 새 주민을 초대해 달라고 하시거나, 왼쪽 위 ‘＋’ 버튼에서 ‘새 주민’을 눌러 추가하실 수 있어요. 하고 싶은 일이 있다면 바로 말씀해 주세요.`
+    }
+    default:
+      return `你好，${owner}！我是 Momo，「${island}」的第一位居民，往后岛上大大小小的事都可以找我。\n\n现在岛上还空着，你可以直接让我邀请居民入住，也可以点左上角的加号「新建居民」。想做什么，直接跟我说就好。`
   }
-  return `你好，${owner}！我是 Momo，「${island}」的第一位居民，往后岛上大大小小的事都可以找我。\n\n现在岛上还空着，你可以直接让我邀请居民入住，也可以点左上角的加号「新建居民」。想做什么，直接跟我说就好。`
 }
 
 /** 上下文管家(§7.1)R0 雏形:压缩为检查点摘要。

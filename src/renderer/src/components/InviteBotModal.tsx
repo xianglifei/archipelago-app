@@ -8,7 +8,7 @@ import { api } from '../api'
 import ResidentAvatar from './ResidentAvatar'
 import AvatarPicker from './AvatarPicker'
 import { useTranslation } from '../i18n'
-import { displayName } from '../i18n/localized'
+import { archetypeBlurb, archetypeDisplayName } from '../i18n/localized'
 
 // 新建居民(2026-11-03 更名自「邀请居民」;2026-10-26 评审终版:三段式)——自上而下:①名字(左对齐 340px,带随机)
 // ②性格(8 型一行平铺,2026-10-26 拍板:无「更多」折叠、无专属性格、删「傲娇」)
@@ -77,16 +77,14 @@ export default function InviteBotModal({
               key={a.id}
               type="button"
               className={`arch-cell ${archetype === a.id ? 'active' : ''}`}
-              title={displayName(a) === a.name ? a.blurb : a.blurbEn}
+              title={archetypeBlurb(t, a)}
               onClick={() => setArchetype(a.id)}
             >
-              {displayName(a)}
+              {archetypeDisplayName(t, a)}
             </button>
           ))}
         </div>
-        {selected && (
-          <p className="archetype-blurb invite-blurb">{displayName(selected) === selected.name ? selected.blurb : selected.blurbEn}</p>
-        )}
+        {selected && <p className="archetype-blurb invite-blurb">{archetypeBlurb(t, selected)}</p>}
 
         <label className="field-label">{t('invite.look')}</label>
         <div className="look-split">

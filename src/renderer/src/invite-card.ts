@@ -5,7 +5,37 @@
 
 import QRCode from 'qrcode'
 import i18next from 'i18next'
+import type { UiLanguage } from '@shared/types'
+import { currentUiLanguage } from './i18n/localized'
 import inviteBg from './assets/invite-bg.webp'
+
+function cardSerifFamily(lang: UiLanguage): string {
+  switch (lang) {
+    case 'zh-tw':
+      return '"Songti TC", "PMingLiU", "Noto Serif TC", serif'
+    case 'ja':
+      return '"Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif'
+    case 'ko':
+      return '"AppleMyungjo", "Batang", "Noto Serif KR", serif'
+    case 'en':
+      return 'Georgia, "Times New Roman", serif'
+    default:
+      return '"Songti SC", "STSong", "SimSun", serif'
+  }
+}
+
+function cardSansFamily(lang: UiLanguage): string {
+  switch (lang) {
+    case 'zh-tw':
+      return '-apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif'
+    case 'ja':
+      return '-apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif'
+    case 'ko':
+      return '-apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
+    default:
+      return '-apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  }
+}
 
 export interface InviteCardInput {
   code: string
@@ -76,20 +106,34 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('invite-card: canvas 2d unavailable')
 
+  const lang = currentUiLanguage()
+  const serif = cardSerifFamily(lang)
+  const sans = cardSansFamily(lang)
+
   // 1) 预合成底图(插画上移+海面渐变延长)
   ctx.drawImage(await loadImage(inviteBg), 0, 0, W, H)
 
-  // 2) 题字「—— 邀请函 ——」:宋体 900 白字 + 柔影,两侧短横线
+  // 2) 题字「—— 邀请函 ——」:居中绘制并按文案宽度自适应两侧短横线(兼容五语长度差异)
+  const titleText = t('post.cardTitle')
+  const titleSpacing = lang === 'en' ? 6 : 16
+  const titleSize = lang === 'en' ? 76 : 86
   ctx.textBaseline = 'alphabetic'
-  ctx.font = '900 86px "Songti SC", "STSong", "SimSun", serif'
+  ctx.textAlign = 'center'
+  ctx.font = `900 ${titleSize}px ${serif}`
   ctx.fillStyle = '#FFFFFF'
   setShadow(ctx, 'rgba(16,62,62,.45)', 22, 5)
-  spacedText(ctx, t('post.cardTitle'), 393, 268, 18)
+  spacedText(ctx, titleText, W / 2, 268, titleSpacing)
   clearShadow(ctx)
+  const titleW = ctx.measureText(titleText).width + titleSpacing * Math.max(0, titleText.length - 1)
+  const lineGap = 32
+  const lineW = 50
+  const leftLineX = Math.max(80, Math.round(W / 2 - titleW / 2 - lineGap - lineW))
+  const rightLineX = Math.min(W - 80 - lineW, Math.round(W / 2 + titleW / 2 + lineGap))
+  ctx.textAlign = 'left'
   ctx.fillStyle = 'rgba(255,255,255,.92)'
-  for (const dx of [317, 713]) {
+  for (const dx of [leftLineX, rightLineX]) {
     setShadow(ctx, 'rgba(16,62,62,.40)', 5, 1)
-    roundRect(ctx, dx, 233, 50, 3, 2)
+    roundRect(ctx, dx, 233, lineW, 3, 2)
     ctx.fill()
     clearShadow(ctx)
   }
@@ -113,10 +157,11 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
     }
   }
   ctx.fillStyle = '#6D7E76'
-  ctx.font = '600 19px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  ctx.font = `600 19px ${sans}`
   ctx.fillText('80', 68, -112)
-  ctx.font = '400 17px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
-  spacedText(ctx, t('post.cardPost'), -58, 130, 8)
+  ctx.textAlign = 'center'
+  ctx.font = `400 ${lang === 'zh' || lang === 'zh-tw' ? 17 : 15}px ${sans}`
+  spacedText(ctx, t('post.cardPost'), 0, 130, lang === 'zh' || lang === 'zh-tw' ? 8 : 2)
   ctx.restore()
 
   // 3b) 邮戳:红褐虚线双圆 + 三行字,压邮票左下角
@@ -137,9 +182,10 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
   ctx.setLineDash([])
   ctx.fillStyle = '#D65A3B'
   ctx.textAlign = 'center'
-  ctx.font = '600 21px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
-  spacedText(ctx, t('post.cardPostMark'), 0, -12, 3)
-  ctx.font = '400 13px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  const postMarkText = t('post.cardPostMark')
+  ctx.font = `600 ${postMarkText.length > 6 ? 14 : 21}px ${sans}`
+  spacedText(ctx, postMarkText, 0, -12, postMarkText.length > 6 ? 1 : 3)
+  ctx.font = `400 13px ${sans}`
   ctx.fillText('QUNDAO POST', 0, 10)
   ctx.fillText(dateLabel(), 0, 30)
   ctx.restore()
@@ -154,7 +200,7 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
 
   // 5) 邀请语(sheet 内左对齐 x=142)
   ctx.fillStyle = '#1E8B85'
-  ctx.font = '600 44px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  ctx.font = `600 44px ${sans}`
   let x = 142
   spacedText(ctx, input.islandName, x, 968, 3)
   x += ctx.measureText(input.islandName).width + 3 * input.islandName.length + 12
@@ -164,8 +210,8 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
   ctx.fillStyle = '#1E8B85'
   spacedText(ctx, `${t('post.cardOwner')} ${input.ownerName}`, x, 968, 3)
   ctx.fillStyle = '#3A5450'
-  ctx.font = '400 36px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
-  spacedText(ctx, t('post.cardInviteLine'), 142, 1042, 4)
+  ctx.font = `400 ${lang === 'zh' || lang === 'zh-tw' ? 36 : 30}px ${sans}`
+  spacedText(ctx, t('post.cardInviteLine'), 142, 1042, lang === 'zh' || lang === 'zh-tw' ? 4 : 1)
 
   // 6) 六格码(120×144,gap 15)
   const chars = input.code.split('')
@@ -182,15 +228,15 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
     ctx.stroke()
     const ch = chars[i] ?? ''
     ctx.fillStyle = '#1E8B85'
-    ctx.font = '700 80px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+    ctx.font = `700 80px ${sans}`
     ctx.textAlign = 'center'
     spacedText(ctx, ch, cx + 60, 1186, 0)
     ctx.textAlign = 'left'
   }
   ctx.fillStyle = '#7A9B93'
-  ctx.font = '400 22px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  ctx.font = `400 22px ${sans}`
   ctx.textAlign = 'center'
-  spacedText(ctx, t('post.codeLabel'), 540, 1272, 12)
+  spacedText(ctx, t('post.codeLabel'), 540, 1272, lang === 'zh' || lang === 'zh-tw' ? 12 : 4)
   ctx.textAlign = 'left'
 
   // 7) QR 卡 + 右侧说明
@@ -209,25 +255,26 @@ export async function renderInviteCardPng(input: InviteCardInput): Promise<strin
   } catch {
     // QR 生成失败:留白卡,码与短链仍在(信息不丢)
   }
+  const qrAltSpacing = lang === 'zh' || lang === 'zh-tw' ? 2 : 0
   ctx.fillStyle = '#3A5450'
-  ctx.font = '600 29px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
-  spacedText(ctx, t('post.cardQrHint'), 368, 1392, 2)
-  ctx.font = '400 24px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  ctx.font = `600 29px ${sans}`
+  spacedText(ctx, t('post.cardQrHint'), 368, 1392, qrAltSpacing)
+  ctx.font = `400 ${lang === 'zh' || lang === 'zh-tw' ? 24 : 21}px ${sans}`
   const l2a = t('post.cardQrAltA')
   const l2b = t('post.cardQrAltB')
   const l2c = t('post.cardQrAltC')
-  spacedText(ctx, l2a, 368, 1434, 2)
-  const wa = ctx.measureText(l2a).width + 2 * l2a.length
+  spacedText(ctx, l2a, 368, 1434, qrAltSpacing)
+  const wa = ctx.measureText(l2a).width + qrAltSpacing * l2a.length
   ctx.fillStyle = '#1E8B85'
-  spacedText(ctx, l2b, 368 + wa, 1434, 2)
-  const wb = ctx.measureText(l2b).width + 2 * l2b.length
+  spacedText(ctx, l2b, 368 + wa, 1434, qrAltSpacing)
+  const wb = ctx.measureText(l2b).width + qrAltSpacing * l2b.length
   ctx.fillStyle = '#7A9B93'
-  spacedText(ctx, l2c, 368 + wa + wb, 1434, 2)
+  spacedText(ctx, l2c, 368 + wa + wb, 1434, qrAltSpacing)
 
   // 8) footer:海面上的品牌行
   ctx.textAlign = 'center'
   ctx.fillStyle = '#FFFFFF'
-  ctx.font = '500 24px -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif'
+  ctx.font = `500 24px ${sans}`
   setShadow(ctx, 'rgba(10,60,60,.45)', 8, 1)
   spacedText(ctx, 'qundao.app', 540, 1590, 6)
   clearShadow(ctx)

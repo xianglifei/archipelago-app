@@ -592,7 +592,14 @@ export const en: typeof zh = {
     deleteChannel: 'Delete channel',
     deleteChannelTip: 'Delete the channel to this island (their letters can no longer arrive)',
     blockTip: 'Neither side can write after blocking',
-    stampFallback: 'I.'
+    stampFallback: 'I.',
+    status: {
+      sending: 'Sending',
+      sent: 'Sent',
+      delivered: 'Delivered',
+      read: 'Read',
+      failed: 'Failed'
+    }
   },
   owner: {
     // Flat rows (2026-11-09 walkthrough): no exposed sections, category shown as a leading tag
@@ -779,7 +786,93 @@ export const en: typeof zh = {
     editTitle: 'Edit avatar',
     saveAvatar: 'Save avatar',
     shapeAria: 'Shape {{name}}',
-    eyeAria: 'Eyes {{name}}'
+    eyeAria: 'Eyes {{name}}',
+    shapes: {
+      s1: 'Scallop',
+      s2: 'Conch',
+      s3: 'Sponge',
+      s4: 'Urchin',
+      s5: 'Starfish',
+      s6: 'Sea Glass',
+      s7: 'Pumice',
+      s8: 'Jellyfish',
+      s9: 'Octopus',
+      s10: 'Puffer',
+      s11: 'Ray',
+      s12: 'Sea Hare',
+      s13: 'Anemone',
+      s14: 'Sea Grapes',
+      s15: 'Coconut',
+      s16: 'Acorn',
+      s17: 'Chestnut',
+      s18: 'Pinecone',
+      s19: 'Mushroom',
+      s20: 'Lotus Pod',
+      s21: 'Samara',
+      s22: 'Pebble',
+      s23: 'Driftwood',
+      s24: 'Cork',
+      s25: 'Buoy',
+      s26: 'Glass Float',
+      s27: 'Coral',
+      s28: 'Curled Leaf'
+    },
+    eyes: {
+      L08: 'Star Glow',
+      E31: 'Innocent',
+      E02: 'Happy',
+      E03: 'Crescent',
+      E04: 'Wink Smile',
+      E06: 'Blink',
+      E11: 'Pleading',
+      E17: 'Side Glance',
+      E29: 'Round Specs',
+      E30: 'Shades',
+      L02: 'Sparkle',
+      L03: 'Capsule'
+    }
+  },
+  archetypes: {
+    genki: {
+      name: 'Bubbly',
+      blurb: 'Upbeat, easily excited, works with a soundtrack in her head',
+      shortBlurb: 'Upbeat & lively'
+    },
+    gentle: {
+      name: 'Gentle',
+      blurb: 'Soft-spoken; steadies your feelings first, never rushes you',
+      shortBlurb: 'Soft & patient'
+    },
+    chill: {
+      name: 'Chill',
+      blurb: 'Unhurried, loves a good analogy — “no rush, slow and steady”',
+      shortBlurb: 'Calm & unhurried'
+    },
+    scholar: {
+      name: 'Sage',
+      blurb: 'Precise and composed; occasionally quotes a fitting verse',
+      shortBlurb: 'Composed & precise'
+    },
+    bigsis: {
+      name: 'Big Sis',
+      blurb: 'Frank and warm — takes your side first, then sorts things out',
+      shortBlurb: 'Frank & protective'
+    },
+    doer: {
+      name: 'Doer',
+      blurb: 'Full of drive — “on it”; reports back crisp and short',
+      shortBlurb: 'Driven & crisp'
+    },
+    elegant: {
+      name: 'Suave',
+      blurb: 'Gentlemanly manners, thoughtful, a touch vain now and then',
+      shortBlurb: 'Polite & refined'
+    },
+    sunshine: {
+      name: 'Sunshine',
+      blurb: 'Bright yet steady; every task gets an echo, keeps the island in mind',
+      shortBlurb: 'Bright & reliable'
+    }
   },
   settings: {
     title: 'Settings',
@@ -789,8 +882,11 @@ export const en: typeof zh = {
     tabMemory: 'Memory',
     tabAbout: 'About',
     langLabel: 'Language',
-    langZh: '中文',
+    langZh: '简体中文',
+    langZhTw: '繁體中文',
     langEn: 'English',
+    langJa: '日本語',
+    langKo: '한국어',
     langHint: 'Applies instantly',
     // Work-process default fold (2026-11-08 setting): default state of the "working"/"replying" chips mid-turn
     turnProcessLabel: 'Work activity display',

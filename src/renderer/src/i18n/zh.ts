@@ -591,7 +591,14 @@ export const zh = {
     deleteChannel: '删除通道',
     deleteChannelTip: '删除与该岛的通道(对方再寄信会无法送达)',
     blockTip: '拉黑后双方都无法寄信',
-    stampFallback: '岛'
+    stampFallback: '岛',
+    status: {
+      sending: '寄出中',
+      sent: '已寄出',
+      delivered: '已送达',
+      read: '已读',
+      failed: '寄送失败'
+    }
   },
   owner: {
     // 扁平条目(2026-11-09 走查:不外露分节,分类收为行首小签)
@@ -779,7 +786,93 @@ export const zh = {
     editTitle: '编辑头像',
     saveAvatar: '保存头像',
     shapeAria: '造型 {{name}}',
-    eyeAria: '眼睛 {{name}}'
+    eyeAria: '眼睛 {{name}}',
+    shapes: {
+      s1: '扇贝',
+      s2: '海螺',
+      s3: '海绵',
+      s4: '海胆',
+      s5: '海星',
+      s6: '海玻璃',
+      s7: '浮石',
+      s8: '水母',
+      s9: '章鱼',
+      s10: '河豚',
+      s11: '鳐鱼',
+      s12: '海兔',
+      s13: '海葵',
+      s14: '海葡萄',
+      s15: '椰子',
+      s16: '橡果',
+      s17: '栗子',
+      s18: '松果',
+      s19: '蘑菇',
+      s20: '莲蓬',
+      s21: '翅果',
+      s22: '鹅卵石',
+      s23: '漂流木',
+      s24: '软木塞',
+      s25: '浮标',
+      s26: '玻璃浮球',
+      s27: '珊瑚枝',
+      s28: '卷叶'
+    },
+    eyes: {
+      L08: '星芒高光',
+      E31: '无辜亮眼',
+      E02: '开心大眼',
+      E03: '笑弯眼',
+      E04: '挤眼笑',
+      E06: '眨眼',
+      E11: '恳求泪眼',
+      E17: '半眯侧望',
+      E29: '圆眼镜',
+      E30: '墨镜',
+      L02: '亮点眼',
+      L03: '白胶囊'
+    }
+  },
+  archetypes: {
+    genki: {
+      name: '元气',
+      blurb: '热情外放,容易兴奋,干活自带 BGM',
+      shortBlurb: '热情外放，干活自带劲'
+    },
+    gentle: {
+      name: '温柔',
+      blurb: '轻声细语,先接住情绪再谈事情,永远不催你',
+      shortBlurb: '轻声细语，从不催促'
+    },
+    chill: {
+      name: '悠闲',
+      blurb: '松弛慢半拍,爱打比方,"不急,慢慢来"',
+      shortBlurb: '松弛淡定，慢慢来'
+    },
+    scholar: {
+      name: '知性',
+      blurb: '沉稳讲究,措辞精确,偶尔引一句诗',
+      shortBlurb: '沉稳讲究，措辞精确'
+    },
+    bigsis: {
+      name: '大姐',
+      blurb: '爽朗直率,护短,先站你这边再说别的',
+      shortBlurb: '爽朗直率，护短热心'
+    },
+    doer: {
+      name: '行动派',
+      blurb: '干劲十足,"这就去办",汇报干脆',
+      shortBlurb: '雷厉风行，汇报干脆'
+    },
+    elegant: {
+      name: '风雅',
+      blurb: '绅士做派,周到有礼,偶尔臭美一下',
+      shortBlurb: '周到有礼，温文尔雅'
+    },
+    sunshine: {
+      name: '小太阳',
+      blurb: '开朗又沉稳,事事有回音,把岛上大小事放在心上',
+      shortBlurb: '开朗沉稳，事事有回音'
+    }
   },
   settings: {
     title: '设置',
@@ -789,8 +882,11 @@ export const zh = {
     tabMemory: '记忆',
     tabAbout: '关于',
     langLabel: '界面语言',
-    langZh: '中文',
+    langZh: '简体中文',
+    langZhTw: '繁體中文',
     langEn: 'English',
+    langJa: '日本語',
+    langKo: '한국어',
     langHint: '切换即时生效',
     // 工作过程默认折叠/展开(2026-11-08 设置项;11-09 走查改题名):「工作中」「回信中」运行签进行中的默认态
     turnProcessLabel: '工作过程展示',

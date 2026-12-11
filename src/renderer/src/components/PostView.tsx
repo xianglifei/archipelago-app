@@ -13,12 +13,12 @@ import type {
 import { api, onPostChanged } from '../api'
 import Composer, { AttachmentCards } from './Composer'
 import { Markdown } from './markdown/Markdown'
-import { countsUnread, outboundStatusText, splitPeerName, stampColorOf, STATION_ISLAND_UID } from '@shared/post-core'
+import { countsUnread, splitPeerName, stampColorOf, STATION_ISLAND_UID } from '@shared/post-core'
 import PostageStamp, { postageArtworkUrl } from './PostageStamp'
 import { useTranslation } from 'react-i18next'
 import { renderInviteCardPng } from '../invite-card'
 import { i18next } from '../i18n'
-import { isEn } from '../i18n/localized'
+import { postOutboundStatus } from '../i18n/localized'
 
 // 邮局(2026-10-29,doc/需求 - 邮局 - 2026-10-29.md):单信件流——所有岛的信混排一条对话式
 // 正序流,邮件型气泡;通讯录不成界面(写信时弹选择/回信自动锁定);邀请函=小弹窗(生成/导入)。
@@ -796,7 +796,7 @@ function LetterRow(props: {
             {l.outcome === 'accepted' ? t('post.connectedWith', { island: peer.island || peer.owner })
               : l.outcome === 'channel_deleted' ? t('post.channelDeletedWith', { island: peerDisplay(l.peerName) }) : outcomeTextOf(l.outcome, t, peerDisplay(l.peerName))}
           </span>}
-        {!isIn && <span className={`post-postmark ${l.status === 'failed' ? 'fail' : ''}`}>{outboundStatusText(displayStatus(l.status), isEn())}</span>}
+        {!isIn && <span className={`post-postmark ${l.status === 'failed' ? 'fail' : ''}`}>{postOutboundStatus(t, displayStatus(l.status))}</span>}
         {pending && <Loader2 size={13} className="spin" aria-label={t('common.loading')} />}
       </div>
       {actionError && <p className="post-letter-error" role="alert">{actionError}</p>}
