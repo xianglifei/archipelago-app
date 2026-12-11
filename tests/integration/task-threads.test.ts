@@ -108,6 +108,8 @@ import { chatExport } from '../../src/main/export'
 import { SKILLS_DDL } from '../../src/main/skills-core'
 import { TASKS_DDL } from '../../src/main/tasks'
 import { MCP_DDL } from '../../src/main/mcp-core'
+import { CARDS_DDL } from '../../src/main/kanban-core'
+import { listCards } from '../../src/main/kanban'
 import { migrateChatFts } from '../../src/main/chat-search-core'
 import type { Bot } from '@shared/types'
 
@@ -163,6 +165,7 @@ function freshDb(): Database.Database {
   db.exec(SKILLS_DDL)
   db.exec(TASKS_DDL)
   db.exec(MCP_DDL)
+  db.exec(CARDS_DDL)
   const now = new Date().toISOString()
   db.prepare(
     `INSERT INTO bots (id, name, role, persona, provider_id, model_id, is_main, color, permission, archetype, created_at, updated_at)
@@ -418,29 +421,54 @@ describe('任务会话:居民工具(open_task / rename_task / read_own_chat 来�
     expect(toolsFor(bot, 1, 'task').map((t) => t.function.name)).toContain('open_task')
   })
 
-  it('open_task:全自动档留痕落发起会话 + 建线程 + 回执指路', async () => {
-    // 从任务会话里开(P3:嵌套开新任务 OK)——留痕行应落当前任务会话
+  it('open_task:默认建看板待办卡(留痕落发起会话、不占消息列表空壳);start_now=true 建卡并立刻开跑', async () => {
+    // 从任务会话里发起(P3:嵌套建任务 OK)——留痕行应落当前任务会话
     const outer = createTaskThread('bot-ava')
     const result = await executeTool(ava, 'open_task', { purpose: '整理本周照片' }, {
       depth: 0,
       startReply: () => undefined,
       threadId: outer.id
     })
-    expect(result).toContain('消息列表')
-    // 新线程建好(现在共两个 open)
-    expect(listTaskThreads()).toHaveLength(2)
+    expect(result).toContain('看板')
+    expect(result).toContain('QD-1')
+    // 默认仅在看板建待办卡,不在消息列表多占一行空会话(仍只有 outer 一个线程)
+    expect(listTaskThreads()).toHaveLength(1)
+    const todoCards = listCards()
+    expect(todoCards).toHaveLength(1)
+    expect(todoCards[0]).toMatchObject({
+      seq: 1,
+      body: '整理本周照片',
+      botId: 'bot-ava',
+      threadId: null,
+      status: 'todo'
+    })
     // 留痕行落 outer 任务会话,不在单聊
     const outerRows = rowsOfSession(getOrCreateTaskSession('bot-ava', outer.id).id)
     const approvalRow = outerRows.find((r) => r.kind === 'approval')
     expect(approvalRow).toBeDefined()
     expect(rowsOfSession(getOrCreateSession('bot-ava').id)).toHaveLength(0)
-    // 冷启动开场白(2026-11-06 拍板):批准即落一条 canned 居民发言复述目的求确认,岛主进房只需回「开始」
+
+    // start_now=true:建卡并立刻建线程投正文执行
+    state.script = [{ content: '马上帮你整理' }]
+    const started = await executeTool(
+      ava,
+      'open_task',
+      { title: '立刻整理', purpose: '马上整理今天的照片', start_now: true },
+      { depth: 0, startReply: () => undefined, threadId: outer.id }
+    )
+    expect(started).toContain('立即启动')
+    expect(listTaskThreads()).toHaveLength(2)
     const fresh = listTaskThreads().find((t) => t.id !== outer.id)
     expect(fresh).toBeDefined()
-    const opening = rowsOfSession(getOrCreateTaskSession('bot-ava', fresh!.id).id).find((r) => r.kind === 'chat' && r.role === 'assistant')
-    expect(opening).toBeDefined()
-    expect(opening!.content).toContain('整理本周照片')
-    expect(opening!.content).toContain('现在开始')
+    await waitUntil(
+      () =>
+        rowsOfSession(getOrCreateTaskSession('bot-ava', fresh!.id).id).some(
+          (r) => r.kind === 'chat' && r.role === 'assistant'
+        )
+    )
+    const freshRows = rowsOfSession(getOrCreateTaskSession('bot-ava', fresh!.id).id)
+    expect(freshRows.find((r) => r.role === 'user')?.content).toBe('马上整理今天的照片')
+    expect(freshRows.find((r) => r.role === 'assistant')?.content).toBe('马上帮你整理')
   })
 
   it('rename_task:任务会话内改名成功;单聊里调用得到指路拒绝', async () => {

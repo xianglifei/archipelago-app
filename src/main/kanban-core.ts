@@ -74,9 +74,11 @@ export function bodyFirstLine(body: string): string {
   return body.split('\n')[0]?.trim() ?? ''
 }
 
-/** 列表展示标题:手写标题 > 正文首行 > ''(全空由渲染端显示「未命名卡片」) */
-export function displayTitleOf(title: string, body: string): string {
+/** 列表展示标题:手写标题 > 关联任务会话标题(自动起名/改名) > 正文首行 > ''(全空由渲染端显示「未命名卡片」) */
+export function displayTitleOf(title: string, body: string, threadTitle?: string | null): string {
   const t = title.trim()
   if (t) return t
+  const tt = threadTitle?.trim()
+  if (tt) return tt
   return bodyFirstLine(body)
 }

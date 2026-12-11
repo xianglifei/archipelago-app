@@ -93,10 +93,15 @@ export function activeTurnKinds(): Map<string, TurnKind> {
   return new Map([...active].map(([key, entry]) => [key, entry.kind]))
 }
 
-// 看板卡片回合落定监听(2026-11-19 看板):任务会话回合收口(全路径必经的 finally)时回调,
-// 看板模块据此推进卡片时间戳与两段式完成(同定时任务 onSettled 的注册制思路);注册制避免
-// chat↔kanban 循环依赖——kanban 要用 sendTaskThreadMessage/activeTurnKinds,反向 import 会成环
+// 看板卡片回合开始/落定监听(2026-11-19 看板;2026-12-11 双向联动):
+// 任务会话回合开始(懒落卡/追问切回进行中/已完成重开)与收口(全路径必经的 finally)时回调,
+// 注册制避免 chat↔kanban 循环依赖——kanban 要用 sendTaskThreadMessage/activeTurnKinds,反向 import 会成环
+let threadStartListener: ((threadId: string, userText: string) => void) | null = null
 let threadSettleListener: ((threadId: string, ok: boolean) => void) | null = null
+
+export function setThreadStartListener(fn: ((threadId: string, userText: string) => void) | null): void {
+  threadStartListener = fn
+}
 
 export function setThreadSettleListener(fn: ((threadId: string, ok: boolean) => void) | null): void {
   threadSettleListener = fn
@@ -1105,6 +1110,22 @@ async function runTurnInner(bot: Bot, opts: TurnOptions): Promise<{ ok: boolean;
     kind: opts.kind ?? (opts.task ? 'scheduled' : opts.relation ? 'relation' : 'chat')
   })
   broadcastTurnChanged()
+  // 看板卡片同步(2026-12-11):线程回合开始通知看板(无卡时懒落卡;已有卡切回进行中/已完成重开);
+  // 独立 try/catch——看板故障不许影响回合本身
+  if (opts.thread && threadStartListener) {
+    try {
+      const startText =
+        opts.userText?.trim() ||
+        opts.attachments
+          ?.map((a) => a.name)
+          .filter(Boolean)
+          .join(', ') ||
+        ''
+      threadStartListener(opts.thread.threadId, startText)
+    } catch (err) {
+      console.error('[chat] 看板回合开始回调失败:', err)
+    }
+  }
   let session!: SessionRow
   let result!: Awaited<ReturnType<typeof runToolLoop>>
   // try 内暖连接后装配,回合收尾的 turn-usage 事件要用——正常走到 try 外必已赋值(早退都在 try 内)

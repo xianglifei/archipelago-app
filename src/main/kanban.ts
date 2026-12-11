@@ -12,9 +12,9 @@ import type { BoardCard, CardActionResult, CardInput, CardsPrefs } from '@shared
 import { getDb, metaGet, metaSet, nowIso } from './store'
 import { getBot } from './bots'
 import { getOrCreateTaskSession, insertMessage } from './sessions'
-import { createTaskThread, getTaskThread, renameTaskThread } from './task-threads'
-import { bindTaskWorkdir } from './task-workdir'
-import { activeTurnKinds, sendTaskThreadMessage, setThreadSettleListener } from './chat'
+import { createTaskThread, getTaskThread, renameTaskThread, setThreadCloseListener, setThreadRenameListener } from './task-threads'
+import { bindTaskWorkdir, type BindOptions } from './task-workdir'
+import { activeTurnKinds, sendTaskThreadMessage, setThreadSettleListener, setThreadStartListener } from './chat'
 import { pendingApprovalsByThread } from './approval'
 import { uiStr } from './ui-strings'
 import { bodyFirstLine, displayTitleOf, statusOf, type CardRow } from './kanban-core'
@@ -36,21 +36,27 @@ function nextSeq(): number {
   return next
 }
 
+interface ThreadSummary {
+  title: string
+  status: string
+  workdirPath: string | null
+}
+
 interface BoardCardContext {
   activeKeys: ReturnType<typeof activeTurnKinds>
   pending: ReturnType<typeof pendingApprovalsByThread>
-  threads: Map<string, { title: string; status: string }>
+  threads: Map<string, ThreadSummary>
 }
 
 /** 批量查线程摘要(供 listCards 消除 N+1 单行查询) */
-function threadSummaryMap(threadIds: string[]): Map<string, { title: string; status: string }> {
-  const map = new Map<string, { title: string; status: string }>()
+function threadSummaryMap(threadIds: string[]): Map<string, ThreadSummary> {
+  const map = new Map<string, ThreadSummary>()
   if (threadIds.length === 0) return map
   const placeholders = threadIds.map(() => '?').join(',')
   const rows = getDb()
-    .prepare(`SELECT id, title, status FROM task_threads WHERE id IN (${placeholders})`)
-    .all(...threadIds) as { id: string; title: string; status: string }[]
-  for (const r of rows) map.set(r.id, { title: r.title, status: r.status })
+    .prepare(`SELECT id, title, status, workdir_path FROM task_threads WHERE id IN (${placeholders})`)
+    .all(...threadIds) as { id: string; title: string; status: string; workdir_path: string | null }[]
+  for (const r of rows) map.set(r.id, { title: r.title, status: r.status, workdirPath: r.workdir_path ?? null })
   return map
 }
 
@@ -63,11 +69,11 @@ function toBoardCard(row: CardRow, ctx: BoardCardContext): BoardCard {
     id: row.id,
     seq: row.seq,
     title: row.title,
-    displayTitle: displayTitleOf(row.title, row.body),
+    displayTitle: displayTitleOf(row.title, row.body, thread?.title),
     body: row.body,
     botId: row.bot_id,
     threadId: row.thread_id,
-    workdirPath: row.workdir_path,
+    workdirPath: thread?.workdirPath ?? row.workdir_path,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastRunStartedAt: row.last_run_started_at,
@@ -87,8 +93,10 @@ function boardCardOf(id: string): BoardCard {
   const row = rowOf(id)
   if (!row) throw new Error(uiStr('boardCardNotFound'))
   const thread = row.thread_id ? getTaskThread(row.thread_id) : null
-  const threads = new Map<string, { title: string; status: string }>()
-  if (row.thread_id && thread) threads.set(row.thread_id, { title: thread.title, status: thread.status })
+  const threads = new Map<string, ThreadSummary>()
+  if (row.thread_id && thread) {
+    threads.set(row.thread_id, { title: thread.title, status: thread.status, workdirPath: thread.workdirPath })
+  }
   return toBoardCard(row, {
     activeKeys: activeTurnKinds(),
     pending: pendingApprovalsByThread(),
@@ -132,9 +140,15 @@ export function updateCard(id: string, input: CardInput): BoardCard {
     throw new Error(uiStr('boardCardLockedEdit'))
   }
   if (input.botId && !getBot(input.botId)) throw new Error(uiStr('boardBotNotFound'))
+  const nextTitle = input.title.trim()
   getDb()
     .prepare('UPDATE cards SET title = ?, body = ?, bot_id = ?, workdir_path = ?, updated_at = ? WHERE id = ?')
-    .run(input.title.trim(), input.body, input.botId, input.workdirPath, nowIso(), id)
+    .run(nextTitle, input.body, input.botId, input.workdirPath, nowIso(), id)
+  // 已关联线程的卡片改名时同步线程标题(onThreadRenamed 查值相等短路,无循环)
+  if (row.thread_id && nextTitle !== row.title) {
+    const thread = getTaskThread(row.thread_id)
+    if (thread && thread.title !== nextTitle) renameTaskThread(row.thread_id, nextTitle)
+  }
   broadcastCards()
   return boardCardOf(id)
 }
@@ -155,7 +169,7 @@ const runChains = new Set<string>()
  * 与投递正文在后台链推进,进度经 EV.CardsChanged 通知。workdir 卡的绑定授权卡落线程会话,
  * 返回 threadId 供渲染端引导岛主进会话拍板。
  */
-export function runCard(id: string, sender: WebContents): CardActionResult {
+export function runCard(id: string, sender?: WebContents, bindOpts?: BindOptions): CardActionResult {
   const row = rowOf(id)
   if (!row) return { ok: false, message: uiStr('boardCardNotFound') }
   if (row.done_at) return { ok: false, message: uiStr('boardCardDoneCannotRun') }
@@ -182,12 +196,26 @@ export function runCard(id: string, sender: WebContents): CardActionResult {
     }
   }
   runChains.add(id)
-  void runChain(id, threadId, sender)
+  void runChain(id, threadId, sender ?? activeSender(), bindOpts)
   return { ok: true, message: '', threadId }
 }
 
 /** 哑 sender:绑定等待期间窗口可能重载销毁——消息照落库、回合照跑,只是没有实时流事件 */
 const DUMMY_SENDER = { send: () => undefined } as unknown as WebContents
+
+/** 无显式 sender(如居民工具 open_task 立即启动)时取活跃窗口的 webContents,否则回退哑 sender */
+function activeSender(): WebContents {
+  for (const win of BrowserWindow.getAllWindows()) {
+    const wc = win.webContents
+    try {
+      if (!wc.isDestroyed()) return wc
+    } catch {
+      // 测试窗口桩可能未实现 isDestroyed
+      return wc
+    }
+  }
+  return DUMMY_SENDER
+}
 
 function safeSender(sender: WebContents): WebContents {
   try {
@@ -206,7 +234,7 @@ function failCard(id: string, message: string): void {
  * 后台链:可选绑定(绑定授权卡等待,M8 期间挡回合)→ 投正文开跑。
  * 任何一步失败:线程里落一条可见回执(同 TaskThreadCreate 口径)+ 卡片标「未成」回待过目。
  */
-async function runChain(id: string, threadId: string, sender: WebContents): Promise<void> {
+async function runChain(id: string, threadId: string, sender: WebContents, bindOpts?: BindOptions): Promise<void> {
   try {
     const row = rowOf(id)
     if (!row) return
@@ -216,7 +244,7 @@ async function runChain(id: string, threadId: string, sender: WebContents): Prom
       return
     }
     if (row.workdir_path && !getTaskThread(threadId)?.workdirPath) {
-      const outcome = await bindTaskWorkdir(bot, threadId, row.workdir_path, { forceDirect: false })
+      const outcome = await bindTaskWorkdir(bot, threadId, row.workdir_path, { forceDirect: false, ...bindOpts })
       if (!outcome.ok) {
         const session = getOrCreateTaskSession(bot.id, threadId)
         insertMessage(
@@ -254,14 +282,14 @@ async function runChain(id: string, threadId: string, sender: WebContents): Prom
  */
 export function finishMessageOf(
   row: Pick<CardRow, 'title' | 'body'>,
-  thread: { status: string; wtBranch: string | null; wtPath: string | null; workdirPath: string | null; wtBase: string | null; wtBaseCommit: string | null } | null,
+  thread: { status: string; title?: string; wtBranch: string | null; wtPath: string | null; workdirPath: string | null; wtBase: string | null; wtBaseCommit: string | null } | null,
   prefs: CardsPrefs & { finishPromptDefault: string }
 ): string | null {
   if (!thread || thread.status !== 'open') return null
   if (prefs.finishMode === 'prompt') return prefs.finishPrompt ?? prefs.finishPromptDefault
   if (prefs.finishMode === 'smart' && thread.wtBranch && thread.wtPath && thread.workdirPath) {
     return uiStr('boardFinishSmartPrompt', {
-      title: displayTitleOf(row.title, row.body) || uiStr('boardCardUntitled'),
+      title: displayTitleOf(row.title, row.body, thread.title) || uiStr('boardCardUntitled'),
       repoRoot: thread.workdirPath,
       branch: thread.wtBranch,
       worktree: thread.wtPath,
@@ -364,7 +392,43 @@ export function undoneCard(id: string): BoardCard {
   return boardCardOf(id)
 }
 
-// ---- 回合落定推进(chat.ts 注册回调) ----
+// ---- 线程生命周期联动回调(chat.ts / task-threads.ts 注册回调) ----
+
+/**
+ * 线程回合开始时同步看板(2026-12-11 双向联动):
+ * - 无关联卡(对话页「新建任务」首次发消息):懒建一张卡并立进「进行中」,避免误点空壳污染看板;
+ * - 有关联卡(追问 / 已完成卡在会话里继续说话):清 done_at 自动重开、刷新 last_run_started_at 切回进行中
+ *   (保留 finishing_since 不动,cardDone 发收尾提示词也会走这里)。
+ * 全兜异常——看板故障不许影响回合本身。
+ */
+function onThreadTurnStarted(threadId: string, userText: string): void {
+  try {
+    const now = nowIso()
+    const row = getDb().prepare('SELECT * FROM cards WHERE thread_id = ?').get(threadId) as CardRow | undefined
+    if (!row) {
+      const thread = getTaskThread(threadId)
+      if (!thread) return
+      const id = randomUUID()
+      getDb()
+        .prepare(
+          `INSERT INTO cards (id, seq, title, body, bot_id, thread_id, workdir_path, created_at, updated_at,
+            last_run_started_at, last_run_ended_at, finishing_since, done_at, error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)`
+        )
+        .run(id, nextSeq(), thread.title, userText, thread.botId, thread.id, thread.workdirPath, now, now, now)
+      broadcastCards()
+      return
+    }
+    getDb()
+      .prepare(
+        'UPDATE cards SET done_at = NULL, last_run_started_at = ?, error = NULL, updated_at = ? WHERE id = ?'
+      )
+      .run(now, now, row.id)
+    broadcastCards()
+  } catch (err) {
+    console.error('[kanban] 回合开始同步失败:', err)
+  }
+}
 
 /**
  * 线程回合收口(全路径必经的 finally)时推进卡片:落 last_run_ended_at、清/标 error、
@@ -398,21 +462,109 @@ function onThreadTurnSettled(threadId: string, ok: boolean): void {
   }
 }
 
+/** 线程改名(侧栏手动改名 / rename_task 工具)时同步关联卡片标题 */
+function onThreadRenamed(threadId: string, title: string): void {
+  try {
+    const row = getDb().prepare('SELECT * FROM cards WHERE thread_id = ?').get(threadId) as CardRow | undefined
+    if (!row || row.title === title) return
+    getDb().prepare('UPDATE cards SET title = ?, updated_at = ? WHERE id = ?').run(title, nowIso(), row.id)
+    broadcastCards()
+  } catch (err) {
+    console.error('[kanban] 线程改名同步失败:', err)
+  }
+}
+
+/** 侧栏「结束任务」(归档会话)时自动把未完成卡片标为已完成(直接完成,不发收尾提示词) */
+function onThreadClosed(threadId: string): void {
+  try {
+    const row = getDb().prepare('SELECT * FROM cards WHERE thread_id = ?').get(threadId) as CardRow | undefined
+    if (!row || row.done_at) return
+    const now = nowIso()
+    getDb()
+      .prepare('UPDATE cards SET done_at = ?, finishing_since = NULL, error = NULL, updated_at = ? WHERE id = ?')
+      .run(now, now, row.id)
+    broadcastCards()
+  } catch (err) {
+    console.error('[kanban] 结束会话同步失败:', err)
+  }
+}
+
+/**
+ * 一次性存量补卡(2026-12-11):把升级前已经发过消息、仍未归档(status='open')、尚未挂卡的
+ * 老任务会话补进看板「待审阅」列;已归档老任务与空壳线程不回填。
+ * 由 meta 标记守卫只执行一次,保证后续用户手动删卡后重启不会把删掉的卡复活。
+ */
+function backfillOrphanThreadsOnce(): void {
+  if (metaGet<boolean>('kanban.backfilledThreadsV1')) return
+  const db = getDb()
+  const orphans = db
+    .prepare(
+      `SELECT t.id, t.bot_id, t.title, t.workdir_path, t.created_at, t.updated_at,
+              (SELECT m.content FROM sessions s
+               JOIN messages m ON m.session_id = s.id
+               WHERE s.kind = 'task' AND s.ref = t.id AND m.kind = 'chat' AND m.role = 'user'
+               ORDER BY m.id ASC LIMIT 1) AS first_user_msg
+       FROM task_threads t
+       WHERE t.status = 'open'
+         AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.thread_id = t.id)
+         AND EXISTS (
+           SELECT 1 FROM sessions s
+           JOIN messages m ON m.session_id = s.id
+           WHERE s.kind = 'task' AND s.ref = t.id AND m.kind = 'chat' AND m.role = 'user'
+         )
+       ORDER BY t.created_at ASC`
+    )
+    .all() as Array<{
+    id: string
+    bot_id: string
+    title: string
+    workdir_path: string | null
+    created_at: string
+    updated_at: string
+    first_user_msg: string | null
+  }>
+  const insert = db.prepare(
+    `INSERT INTO cards (id, seq, title, body, bot_id, thread_id, workdir_path, created_at, updated_at,
+      last_run_started_at, last_run_ended_at, finishing_since, done_at, error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)`
+  )
+  for (const t of orphans) {
+    insert.run(
+      randomUUID(),
+      nextSeq(),
+      t.title,
+      (t.first_user_msg ?? '').trim(),
+      t.bot_id,
+      t.id,
+      t.workdir_path,
+      t.created_at,
+      t.updated_at,
+      t.updated_at,
+      t.updated_at
+    )
+  }
+  metaSet('kanban.backfilledThreadsV1', true)
+}
+
 // ---- 初始化(auth.ts 登录挂载后调用) ----
 
 /**
- * 注册回合落定监听 + 启动清理。幂等:重复挂载(重登)只是重注册同款监听与重跑清理。
+ * 注册回合/线程生命周期监听 + 启动清理 + 一次性存量补卡。幂等:重复挂载(重登)只是重注册同款监听与重跑清理。
  * 清理两项(需求 §6.6):孤儿收尾(收尾提示词发出后应用退出,回合等不到结束事件)与
  * 断链准备(线程已建但首条消息从未发出,典型=绑定授权等待期退出)——读时推导下 running
  * 本就随内存注册表消失,这是仅有的两个持久过渡态。
  */
 export function initKanban(): void {
+  setThreadStartListener(onThreadTurnStarted)
   setThreadSettleListener(onThreadTurnSettled)
+  setThreadRenameListener(onThreadRenamed)
+  setThreadCloseListener(onThreadClosed)
   getDb().prepare('UPDATE cards SET finishing_since = NULL WHERE finishing_since IS NOT NULL').run()
   getDb()
     .prepare(
       'UPDATE cards SET error = ? WHERE thread_id IS NOT NULL AND last_run_started_at IS NULL AND done_at IS NULL AND error IS NULL'
     )
     .run(uiStr('boardCardInterrupted'))
+  backfillOrphanThreadsOnce()
   broadcastCards()
 }

@@ -42,7 +42,10 @@ import {
 } from '@shared/skill-import-core'
 import { isWithin, realpathSafe } from './path-fence'
 import { visibleWorkspaceRoot } from './workspace'
-import { createTaskThread, renameTaskThread } from './task-threads'
+import { renameTaskThread } from './task-threads'
+// 看板工具(2026-12-11):与 kanban.ts 存在间接环(chat → tools → kanban → chat),
+// 同 groups.ts 先例——双方只在运行期调用对方导出,加载期无交叉执行,循环引用安全
+import { createCard, runCard } from './kanban'
 import { ARTIFACT_MAX_BYTES, detectArtifactKindFromPath, type ArtifactKind } from '@shared/artifact-core'
 import { notifyArtifactFileChanged, syncOpenArtifactIfPresent } from './artifact-viewer'
 import { sanitizeManualTitle } from '@shared/task-title-core'
@@ -425,19 +428,34 @@ const CANCEL_TASK: BotToolSpec = {
   }
 }
 
-// 任务会话两工具(2026-11-06「新建任务」):open_task=替岛主开专属工作会话(审批后建,空壳等岛主进;
-// 不是定时任务);rename_task=给当前所在的任务会话改名(纯数据不审批,同 set_task 族口径)。
+// 任务工具(2026-11-06「新建任务」;2026-12-11 收口进看板):open_task=替岛主在看板建卡(默认待办,
+// 明确要求立即做时 start_now=true 建卡并开跑;不是定时任务);rename_task=给当前所在的任务会话改名(纯数据不审批)。
 const OPEN_TASK: BotToolSpec = {
   type: 'function',
   function: {
     name: 'open_task',
     description:
-      '给岛主新开一个任务会话——基于你本人的专属工作会话:继承你的性格、记忆与技能,但上下文从零开始,一件事一个空间。这不是定时任务,也不需要你往里说话;开好后是空会话,由岛主进消息列表里点它、亲口交代第一句。只在岛主明确吩咐「开个任务/新开一个任务做 X」时调用——岛主直接说,或经其他居民私信转达的托付都算;不许自作主张开。岛主点名了工作目录就一并传 directory(绑定信息会同卡给岛主过目)。',
+      '替岛主在看板新建一张任务卡片(一件事一张卡,不是定时任务)。默认建好后落在看板「待办」列,不立刻开跑,由岛主随时在看板点「执行」启动;只有岛主明确说「现在就开始/立刻做/马上开跑」时才传 start_now=true,审批通过后会立刻开启任务会话开始执行。默认指派给你本人;岛主明确交代交给某位居民时可传 assignee 填对方名字。岛主点名了工作目录就一并传 directory(绑定信息会同卡给岛主过目)。只在岛主明确吩咐新建任务时调用——岛主直接说,或经其他居民私信转达的托付都算;不许自作主张建。',
     parameters: {
       type: 'object',
       properties: {
-        purpose: { type: 'string', description: '一句话说明这个任务要做什么(审批卡上给岛主看,也是岛主确认的凭据)' },
-        directory: { type: 'string', description: '任务的工作目录(岛主点名了才传,绝对路径或 ~/ 开头);git 仓库会启用隔离模式' }
+        title: { type: 'string', description: '简短的任务标题(可选,至多 40 字;不传则看板取 purpose 首行)' },
+        purpose: {
+          type: 'string',
+          description: '任务要做什么的说明(作为卡片正文;若 start_now=true,也是任务会话的首条执行指令)'
+        },
+        assignee: {
+          type: 'string',
+          description: '指派给哪位居民(可选,填居民名字;不传默认指派给你本人)'
+        },
+        directory: {
+          type: 'string',
+          description: '任务的工作目录(岛主点名了才传,绝对路径或 ~/ 开头);git 仓库会启用隔离模式'
+        },
+        start_now: {
+          type: 'boolean',
+          description: '审批通过后是否立刻启动执行(默认 false=先放看板待办列;只有岛主明确要求马上开始才传 true)'
+        }
       },
       required: ['purpose']
     }
@@ -903,8 +921,8 @@ const CAPABILITY_CATALOG: Record<ToolId, { name: string; desc: string }> = {
     desc: '把带时间的任务记进任务清单,到点自动唤醒照办;提醒型人人可接,做事型需全自动档。'
   },
   open_task: {
-    name: '开新任务会话',
-    desc: '替岛主在消息列表新开一行专属任务会话(上下文从零,性格与记忆照旧);审批卡确认,开好由岛主进去交代。'
+    name: '新建看板任务',
+    desc: '替岛主在看板新建一张任务卡片(默认进待办列,明确要求立即做时可直接开跑,可指派给其他居民);审批卡确认。'
   },
   rename_task: {
     name: '改当前任务名',
@@ -1792,14 +1810,28 @@ export async function executeTool(
     )
   }
 
-  // 开新任务会话(2026-11-06「新建任务」P1-P5 拍板):纯开壳——purpose 只上审批卡,
-  // 开好后是空会话等岛主进去说第一句,居民不往里说话;审批随权限档(semi 弹卡/auto 留痕),
-  // 卡落发起回合的会话;不自动跳转(P4),回执指路。
-  // directory(2026-11-10 工作目录绑定):岛主点名了工作目录 → 绑定信息并进同一张卡(无 always 档),
-  // 批准即开壳+绑定,不弹第二张卡
+  // 新建看板任务(2026-12-11 看板统一收口):
+  // 默认建一张待办卡(不预先在消息列表占空壳);岛主明确要求立刻开跑(start_now=true)时建卡并直接 runCard。
+  // 支持可选 title / assignee(默认 caller)/ directory(previewBind 校验并合进同一张审批卡,无 always 档)。
   if (name === 'open_task') {
     const purpose = String(args.purpose ?? '').trim()
-    if (!purpose) return '缺少参数:purpose(一句话说明这个任务要做什么)。'
+    if (!purpose) return '缺少参数:purpose(说明这个任务要做什么)。'
+    const rawTitle = typeof args.title === 'string' ? args.title : ''
+    const title = sanitizeManualTitle(rawTitle) ?? ''
+    const startNow = args.start_now === true
+    const assigneeName = typeof args.assignee === 'string' ? args.assignee.trim() : ''
+    let assigneeBot = caller
+    if (assigneeName) {
+      const roster = listBots()
+      const hit =
+        roster.find((b) => b.name === assigneeName) ??
+        roster.find((b) => b.name.toLowerCase() === assigneeName.toLowerCase())
+      if (!hit) {
+        const names = roster.map((b) => b.name).join('、')
+        return `岛上没有叫「${assigneeName}」的居民(当前居民:${names || '无'})。请核对名字后再建任务。`
+      }
+      assigneeBot = hit
+    }
     const directory = String(args.directory ?? '').trim()
     let bindPlan: { dir: string; mode: 'worktree' | 'direct'; detail: string } | null = null
     if (directory) {
@@ -1807,58 +1839,66 @@ export async function executeTool(
       if (preview.ok) {
         bindPlan = { dir: preview.dir, mode: preview.mode, detail: preview.detail }
       } else {
-        // 绑定都过不了就不开任务(开壳与绑定是一起批的)
-        return `工作目录绑定没有通过:${preview.message}请与岛主核对目录后再开任务。`
+        // 绑定都过不了就不建任务(目录校验失败先核对清楚)
+        return `工作目录绑定没有通过:${preview.message}请与岛主核对目录后再建任务。`
       }
     }
+    const label = title || purpose
+    const shortLabel = label.length > 60 ? `${label.slice(0, 60)}…` : label
+    const detailLines: string[] = []
+    if (title) detailLines.push(`标题:${title}`)
+    detailLines.push(`内容:${purpose}`)
+    detailLines.push(`指派:${assigneeBot.name}${assigneeBot.id === caller.id ? '(当前居民)' : ''}`)
+    detailLines.push(`启动:${startNow ? '批准后立即开始执行' : '先放入看板「待办」列,由岛主随时点执行'}`)
+    if (bindPlan) detailLines.push(`—— 工作目录 ——\n${bindPlan.detail}`)
     const decision = await requestApproval(
       caller,
       {
         toolName: 'open_task',
-        title: `开新任务:${purpose.length > 60 ? `${purpose.slice(0, 60)}…` : purpose}`,
-        detail: bindPlan ? `${purpose}\n—— 工作目录绑定 ——\n${bindPlan.detail}` : purpose,
-        reason: bindPlan
-          ? '在消息列表新开一行任务会话并绑定工作目录(该目录将获得任务的读写),需要岛主过目'
-          : '在消息列表新开一行任务会话(岛主的专属工作空间),需要岛主过目',
+        title: `${startNow ? '新建并启动任务' : '新建看板任务'}:${shortLabel}`,
+        detail: detailLines.join('\n'),
+        reason: startNow
+          ? bindPlan
+            ? '在看板新建任务卡片并立刻启动执行(该目录将获得任务的读写),需要岛主过目'
+            : '在看板新建任务卡片并立刻开启任务会话开始执行,需要岛主过目'
+          : bindPlan
+            ? '在看板待办列新建任务卡片并预设工作目录(执行时生效),需要岛主过目'
+            : '在看板待办列新建一张任务卡片(尚未开始执行),需要岛主过目',
         noAlways: bindPlan !== null
       },
       deps.signal,
       deps.turnId,
       deps.threadId
     )
-    if (decision === 'aborted') return '本次回合已停止,任务没有开。'
+    if (decision === 'aborted') return '本次回合已停止,任务没有建。'
     if (decision === 'denied') {
-      return '岛主没有同意开这个任务。先弄清楚岛主想怎么安排,不要原样再开。'
+      return '岛主没有同意建这个任务。先弄清楚岛主想怎么安排,不要原样再建。'
     }
-    const thread = createTaskThread(caller.id)
-    // 批准即绑定(合卡口径,不二次弹卡);绑定探测与预览间发生竞态时以绑定结果为准、如实回执
-    let bindNote = ''
-    if (directory) {
-      const bound = await bindTaskWorkdir(caller, thread.id, directory, {
-        forceDirect: args.direct === true,
-        approval: 'merged',
-        // H2:卡上批准的是 preview 的计划(目录+模式),绑定前复核一致——审批等待期间
-        // 仓库状态变化(如隔离静默降直连)在这里拒绝,请岛主重新确认
-        // bindPlan 非空是可证不变式:directory 真值且 preview 已过(前面 return 拦掉了空态)
-        approvedPlan: { dir: bindPlan!.dir, mode: bindPlan!.mode },
-        signal: deps.signal,
-        turnId: deps.turnId
-      })
-      bindNote = bound.ok ? `\n工作目录已绑定:${bound.message}` : `\n工作目录绑定失败:${bound.message}任务照常可用,需要的话请岛主再绑。`
+    const card = createCard({
+      title,
+      body: purpose,
+      botId: assigneeBot.id,
+      workdirPath: bindPlan?.dir ?? null
+    })
+    const dirNote = bindPlan ? `,工作目录 ${bindPlan.dir}` : ''
+    if (!startNow) {
+      return `任务卡片 QD-${card.seq} 已建好并放入看板「待办」列(指派给 ${assigneeBot.name}${dirNote})。岛主可以随时到看板查看、编辑或点「执行」开始。`
     }
-    // 冷启动开场白(2026-11-06 Felix 拍板):开壳即在任务里落一条 canned 居民发言——复述目的、
-    // 求确认,岛主进房间只需回「开始」;不走模型(零计费零延迟零竞态,cannedWelcome 同款先例)。
-    // 落 kind='chat' 进上下文:岛主确认后模型自然衔接,目的已在语境里,不必再说一遍
-    const session = getOrCreateTaskSession(caller.id, thread.id)
-    insertMessage(
-      session.id,
-      'assistant',
-      `岛主想让我${purpose.endsWith('。') || purpose.endsWith('!') || purpose.endsWith('？') || purpose.endsWith('?') ? purpose : `${purpose}。`}确认一下:要现在开始吗?直接回「开始」,或先补充细节都行。`,
-      null,
-      false,
-      'chat'
+    const started = runCard(
+      card.id,
+      undefined,
+      bindPlan
+        ? {
+            forceDirect: args.direct === true,
+            approval: 'merged',
+            approvedPlan: { dir: bindPlan.dir, mode: bindPlan.mode }
+          }
+        : undefined
     )
-    return `任务已开好,我会在里面等岛主确认(第一条消息已替你把事情复述清楚)。请岛主在消息列表点它进去,回一句「开始」就能动手。${bindNote}`
+    if (!started.ok) {
+      return `任务卡片 QD-${card.seq} 已建好放入看板「待办」列,但立即启动未成功:${started.message}岛主可以到看板手动点「执行」。`
+    }
+    return `任务卡片 QD-${card.seq} 已建好并立即启动执行(指派给 ${assigneeBot.name}${dirNote})。岛主可以在看板「进行中」或消息列表查看进展。`
   }
 
   // 给当前任务会话改名(R1-R4 拍板):只在任务会话里可用,纯数据不审批(同 set_task 族),
