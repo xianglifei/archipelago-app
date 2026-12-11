@@ -241,27 +241,28 @@ describe('官网五语(简/繁/英/日/韩):静态元数据与资源契约', () 
     },
   )
 
-  it('英/日/韩首页使用独立英文版界面截图(不复用中文截图),简/繁首页保留中文版截图', () => {
-    const zhHtml = readSiteFile('index.html')
-    const twHtml = readSiteFile('zh-tw/index.html')
-    expect(zhHtml).toContain('assets/dabaf56d392013d7.webp')
-    expect(zhHtml).toContain('assets/5159ed3b19e8ba88.webp')
-    expect(twHtml).toContain('../assets/dabaf56d392013d7.webp')
-    expect(twHtml).toContain('../assets/5159ed3b19e8ba88.webp')
-
-    for (const file of ['en/index.html', 'ja/index.html', 'ko/index.html']) {
+  it('五语首页的主界面与群聊截图各自使用独立对应语言的 WebP(共 10 张互不复用且全部真实存在)', () => {
+    const seen = new Set<string>()
+    for (const locale of LOCALES) {
+      const file = `${locale.prefix}index.html`
       const html = readSiteFile(file)
-      expect(html).not.toContain('dabaf56d392013d7.webp')
-      expect(html).not.toContain('5159ed3b19e8ba88.webp')
-      const heroSrc = html.match(/<div class="hero-frame">\s*<img src="\.\.\/(assets\/[0-9a-f]+\.webp)"/)?.[1]
-      const chap02Src = html.match(/<section id="chapter-02"[\s\S]*?<div class="shot-mat">\s*<img src="\.\.\/(assets\/[0-9a-f]+\.webp)"/)?.[1]
-      expect(heroSrc).toBeTruthy()
-      expect(chap02Src).toBeTruthy()
-      if (!heroSrc || !chap02Src) throw new Error(`missing EN screenshot src in ${file}`)
-      expect(heroSrc).not.toBe(chap02Src)
+      const assetPrefix = locale.prefix ? '\\.\\./' : ''
+      const heroSrc = html.match(new RegExp(`<div class="hero-frame">\\s*<img src="${assetPrefix}(assets/[0-9a-f]+\\.webp)"`))?.[1]
+      const chap02Src = html.match(
+        new RegExp(`<section id="chapter-02"[\\s\\S]*?<div class="shot-mat">\\s*<img src="${assetPrefix}(assets/[0-9a-f]+\\.webp)"`),
+      )?.[1]
+      expect(heroSrc, `missing hero screenshot in ${file}`).toBeTruthy()
+      expect(chap02Src, `missing chapter-02 screenshot in ${file}`).toBeTruthy()
+      if (!heroSrc || !chap02Src) throw new Error(`missing screenshot src in ${file}`)
+
       expect(existsSync(join(ROOT, 'website', heroSrc)), `missing website/${heroSrc}`).toBe(true)
       expect(existsSync(join(ROOT, 'website', chap02Src)), `missing website/${chap02Src}`).toBe(true)
+      expect(seen.has(heroSrc), `duplicate hero screenshot ${heroSrc} in ${file}`).toBe(false)
+      seen.add(heroSrc)
+      expect(seen.has(chap02Src), `duplicate chapter-02 screenshot ${chap02Src} in ${file}`).toBe(false)
+      seen.add(chap02Src)
     }
+    expect(seen.size).toBe(10)
   })
 
   it.each(['download.html', 'zh-tw/download.html', 'en/download.html', 'ja/download.html', 'ko/download.html'])(
