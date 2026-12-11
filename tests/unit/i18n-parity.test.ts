@@ -1,4 +1,6 @@
 // 渲染层五语词典契约测试:key 完整度、无空串、插值占位符、Trans 标签、语言自指名、locale 映射与时间格式化
+import fs from 'node:fs'
+import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import { zh } from '../../src/renderer/src/i18n/zh'
@@ -112,6 +114,13 @@ describe('五语时间与 locale 格式化', () => {
   beforeAll(async () => {
     await i18next.init({
       lng: 'zh',
+      lowerCaseLng: true,
+      fallbackLng: {
+        'zh-tw': ['zh'],
+        ja: ['en', 'zh'],
+        ko: ['en', 'zh'],
+        default: ['zh']
+      },
       resources: {
         zh: { translation: zh },
         'zh-tw': { translation: zhTw },
@@ -121,6 +130,26 @@ describe('五语时间与 locale 格式化', () => {
       },
       interpolation: { escapeValue: false }
     })
+  })
+
+  it('五语运行时 t() 精准命中各自词典(含带连字符的 zh-tw,防回落简体)', async () => {
+    const indexSrc = fs.readFileSync(path.resolve(__dirname, '../../src/renderer/src/i18n/index.ts'), 'utf-8')
+    expect(indexSrc).toContain('lowerCaseLng: true')
+
+    const expected: Record<UiLanguage, { title: string; credits: string }> = {
+      zh: { title: zh.settings.title, credits: zh.settings.tabCredits },
+      'zh-tw': { title: zhTw.settings.title, credits: zhTw.settings.tabCredits },
+      en: { title: en.settings.title, credits: en.settings.tabCredits },
+      ja: { title: ja.settings.title, credits: ja.settings.tabCredits },
+      ko: { title: ko.settings.title, credits: ko.settings.tabCredits }
+    }
+    expect(zhTw.settings.title).not.toBe(zh.settings.title)
+
+    for (const [lang, exp] of Object.entries(expected) as [UiLanguage, { title: string; credits: string }][]) {
+      await i18next.changeLanguage(lang)
+      expect(i18next.t('settings.title'), `t(settings.title) for ${lang}`).toBe(exp.title)
+      expect(i18next.t('settings.tabCredits'), `t(settings.tabCredits) for ${lang}`).toBe(exp.credits)
+    }
   })
 
   it('五语 formatStamp / formatFullStamp / formatChatDivider / i18nLang 按语言输出', async () => {

@@ -22,6 +22,8 @@ export async function initI18n(): Promise<void> {
   }
   await i18next.use(initReactI18next).init({
     lng,
+    // 必须开启:i18next 默认把带连字符的 'zh-tw' 规范化成 'zh-TW' 查表,会错过小写键 'zh-tw' 而回落简体
+    lowerCaseLng: true,
     fallbackLng: {
       'zh-tw': ['zh'],
       ja: ['en', 'zh'],
