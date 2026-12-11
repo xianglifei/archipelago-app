@@ -1,18 +1,19 @@
 // 时间展示统一入口:库与状态里存的都是 UTC ISO(new Date().toISOString()),
-import { i18next } from '../i18n'
+import i18next from 'i18next'
+import { currentUiLanguage } from '../i18n/localized'
 
 const p2 = (n: number): string => String(n).padStart(2, '0')
 
 /** 聊天居中时间分割线阈值:相邻两条消息间隔 ≥ 30 分钟或跨天即显示居中时间锚 */
 export const CHAT_TIME_GAP_MS = 30 * 60_000
 
-// 直接对字符串切片显示会差出时区(中国 +8 小时);这里解析后按本机时区格式化为「MM-DD HH:mm」,
+// 直接对字符串切片显示会差出时区(中国 +8 小时);这里解析后按本机时区格式化,
 // 解析失败(非 ISO 串)原样返回
 export function formatStamp(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  // 双语(2026-10-30):en 走 Intl 自然格式「Oct 30, 2:05 PM」;zh 维持数字式「10-30 14:05」
-  if (i18next.language === 'en') {
+  const lang = currentUiLanguage()
+  if (lang === 'en') {
     return new Intl.DateTimeFormat('en-US', {
       month: 'short',
       day: 'numeric',
@@ -20,14 +21,15 @@ export function formatStamp(iso: string): string {
       minute: '2-digit'
     }).format(d)
   }
-  return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`
+  const sep = lang === 'ja' ? '/' : lang === 'ko' ? '.' : '-'
+  return `${p2(d.getMonth() + 1)}${sep}${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`
 }
 
-/** 单条消息气泡下方的轻量时刻:zh「14:05」/ en「2:05 PM」 */
+/** 单条消息气泡下方的轻量时刻:zh/zh-tw/ja/ko「14:05」/ en「2:05 PM」 */
 export function formatClockTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  if (i18next.language === 'en') {
+  if (currentUiLanguage() === 'en') {
     return new Intl.DateTimeFormat('en-US', {
       hour: 'numeric',
       minute: '2-digit'
@@ -36,11 +38,12 @@ export function formatClockTime(iso: string): string {
   return `${p2(d.getHours())}:${p2(d.getMinutes())}`
 }
 
-/** 悬停完整时间戳:zh「2026-12-02 14:05」/ en「Dec 2, 2026, 2:05 PM」 */
+/** 悬停完整时间戳:zh/zh-tw「2026-12-02 14:05」/ ja「2026/12/02 14:05」/ ko「2026.12.02 14:05」/ en「Dec 2, 2026, 2:05 PM」 */
 export function formatFullStamp(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  if (i18next.language === 'en') {
+  const lang = currentUiLanguage()
+  if (lang === 'en') {
     return new Intl.DateTimeFormat('en-US', {
       year: 'numeric',
       month: 'short',
@@ -49,7 +52,8 @@ export function formatFullStamp(iso: string): string {
       minute: '2-digit'
     }).format(d)
   }
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`
+  const sep = lang === 'ja' ? '/' : lang === 'ko' ? '.' : '-'
+  return `${d.getFullYear()}${sep}${p2(d.getMonth() + 1)}${sep}${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`
 }
 
 /** 判断两条相邻消息之间是否需要插居中时间分割线(首条 / 跨天 / 间隔 ≥ 30 分钟) */
@@ -81,7 +85,7 @@ export function formatChatDivider(iso: string, now = new Date()): string {
   if (diffDays === 0) return i18next.t('time.today', { time })
   if (diffDays === 1) return i18next.t('time.yesterday', { time })
 
-  if (i18next.language === 'en') {
+  if (currentUiLanguage() === 'en') {
     if (d.getFullYear() === now.getFullYear()) {
       const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(d)
       return i18next.t('time.monthDay', { date, time })

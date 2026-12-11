@@ -4,6 +4,7 @@ import type { DeepLinkAction, SettingsState, UiLanguage } from '@shared/types'
 import { api } from '../api'
 import { cacheTurnProcessPref, turnProcessPrefExpanded } from '../utils/turn-process-pref'
 import { useTranslation } from '../i18n'
+import { normalizeUiLanguage } from '../i18n/localized'
 import AccountTab from './AccountTab'
 import CreditsTab from './CreditsTab'
 import MemoryPanel from './MemoryPanel'
@@ -299,21 +300,22 @@ export default function SettingsModal({
               <label className="field-label card-section-title">{t('settings.cardPrefsTitle')}</label>
               <div className="settings-card">
                 <div className="settings-card-row">
-                  <label className="toggle-title">{t('settings.langLabel')}</label>
-                  <div className="lang-switch" role="group" aria-label={t('settings.langLabel')}>
-                    <button
-                      className={i18n.language === 'zh' ? 'active' : ''}
-                      onClick={() => switchLanguage('zh')}
-                    >
-                      {t('settings.langZh')}
-                    </button>
-                    <button
-                      className={i18n.language === 'en' ? 'active' : ''}
-                      onClick={() => switchLanguage('en')}
-                    >
-                      {t('settings.langEn')}
-                    </button>
-                  </div>
+                  <label className="toggle-title" htmlFor="settings-lang-select">
+                    {t('settings.langLabel')}
+                  </label>
+                  <select
+                    id="settings-lang-select"
+                    className="input select settings-lang-select"
+                    value={normalizeUiLanguage(i18n.language)}
+                    aria-label={t('settings.langLabel')}
+                    onChange={(e) => switchLanguage(e.target.value as UiLanguage)}
+                  >
+                    <option value="zh">{t('settings.langZh')}</option>
+                    <option value="zh-tw">{t('settings.langZhTw')}</option>
+                    <option value="en">{t('settings.langEn')}</option>
+                    <option value="ja">{t('settings.langJa')}</option>
+                    <option value="ko">{t('settings.langKo')}</option>
+                  </select>
                 </div>
                 {/* 工作过程展示(2026-11-08 设置项;11-09 走查改版:说明收进问号浮窗) */}
                 <div className="settings-card-row">

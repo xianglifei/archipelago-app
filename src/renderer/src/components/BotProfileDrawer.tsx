@@ -53,7 +53,7 @@ import AvatarEditModal from './AvatarEditModal'
 import { formatStamp } from '../utils/time'
 import { openFileSmart } from '../utils/open-file'
 import { useTranslation } from '../i18n'
-import { displayName, isEn } from '../i18n/localized'
+import { archetypeDisplayName, archetypeShortBlurb } from '../i18n/localized'
 
 // 居民档案卡(M2.4):档案(信息/模型/人设/权限)+ 技能(实际拥有的工具)+ 文件(经手写过的文件)+ 定时(定时任务) 四个页签(记忆入口统一归 设置 → 记忆)
 // 送别入口在侧栏会话行「更多(⋯)」菜单,此处只做档案编辑
@@ -511,7 +511,7 @@ export default function BotProfileDrawer({
                 <span className="drawer-arch-trigger-text">
                   {(() => {
                     const cur = ARCHETYPES.find((a) => a.id === archetype)
-                    return cur ? displayName(cur) : archetype
+                    return cur ? archetypeDisplayName(t, cur) : archetype
                   })()}
                 </span>
                 <ChevronDown size={14} className="drawer-arch-chevron" />
@@ -537,8 +537,8 @@ export default function BotProfileDrawer({
                       >
                         <span className="drawer-arch-option-label">
                           {t('profile.archetypeOption', {
-                            name: displayName(a),
-                            blurb: isEn() ? a.shortBlurbEn : a.shortBlurb
+                            name: archetypeDisplayName(t, a),
+                            blurb: archetypeShortBlurb(t, a)
                           })}
                         </span>
                         {active && <Check size={14} className="drawer-arch-check" />}

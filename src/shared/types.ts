@@ -1104,8 +1104,8 @@ export type SeaLoginNext =
   | { next: 'wizard'; account: SeaAccountInfo }
   | { next: 'claim'; account: SeaAccountInfo; island: SeaClaimIslandInfo }
 
-/** 界面语言(2026-10-30 双语):zh=简体中文(默认)/en=English;机器级偏好,登录屏阶段即可用 */
-export type UiLanguage = 'zh' | 'en'
+/** 界面语言(2026-10-30 双语;2026-12-11 扩至五语):与官网/邀请落地页同码;机器级偏好,登录屏阶段即可用 */
+export type UiLanguage = 'zh' | 'zh-tw' | 'en' | 'ja' | 'ko'
 
 /** 多选消息导出 Markdown(2026-11-02):单聊/群聊二选一;主进程查库归一化拼装,渲染层只传 id 列表 */
 export interface ChatExportInput {

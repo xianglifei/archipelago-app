@@ -285,9 +285,12 @@ export async function redeemCredits(code: string): Promise<RedeemResult> {
 export async function checkoutCredits(sku: CreditPackSku): Promise<CreditsCheckoutResult> {
   const token = currentSeaToken()
   if (!token) throw new SeaError('登录已失效,请重新登录', 'unauthorized', 401)
+  // 服务端收银台 locale 当前按 zh/en 校验(doc/积分支付接入方案.md);待服务端支持五语收银台后可直接透传 getUiLanguage()
+  const uiLang = getUiLanguage()
+  const checkoutLocale = uiLang === 'zh' || uiLang === 'zh-tw' ? 'zh' : 'en'
   const data = await sea<{ checkoutUrl: string; orderId: string; sessionId: string; expiresAt: string }>(
     '/account/credits/checkout',
-    { method: 'POST', token, body: { sku, locale: getUiLanguage() } }
+    { method: 'POST', token, body: { sku, locale: checkoutLocale } }
   )
   const safeUrl = validateCheckoutUrl(data.checkoutUrl)
   await shell.openExternal(safeUrl)

@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCAN_DIR = path.join(ROOT, 'src/renderer/src')
-// 词典本体豁免:zh.ts 是中文的家;en.ts 里仅有的中文是「中文」这个自指标签(语言名不翻)
-// AvatarAtlas = dev-only 自检页(?avatar-atlas),诊断文案面向开发者,不进用户词典
+// 词典本体豁免:五语词典文件(含自指语言标签);AvatarAtlas = dev-only 自检页(?avatar-atlas)
 const ALLOW = new Set([
   path.join(SCAN_DIR, 'i18n', 'zh.ts'),
+  path.join(SCAN_DIR, 'i18n', 'zh-tw.ts'),
   path.join(SCAN_DIR, 'i18n', 'en.ts'),
+  path.join(SCAN_DIR, 'i18n', 'ja.ts'),
+  path.join(SCAN_DIR, 'i18n', 'ko.ts'),
   path.join(SCAN_DIR, 'components', 'AvatarAtlas.tsx')
 ])
 // … 为通用省略号(英文 Loading… 也用),不算中文证据

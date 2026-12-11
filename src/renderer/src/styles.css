@@ -47,6 +47,19 @@ body {
   user-select: none;
 }
 
+/* 五语系统字体栈(2026-12-11):按 <html lang> 切对应地区默认字形,避免繁/日/韩误落简体异体字 */
+:lang(zh-TW) body {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+}
+
+:lang(ja) body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+}
+
+:lang(ko) body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -6491,6 +6504,17 @@ a {
 .lang-switch button.active {
   background: var(--accent);
   color: #fff;
+}
+
+/* 五语下拉选择器(2026-12-11):替代原 2 格 .lang-switch,与行内分段控件保持相近高度与视觉权重 */
+.settings-lang-select {
+  width: auto;
+  min-width: 132px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 /* 设置项标题旁的问号提示(2026-11-09 走查改版):hover/聚焦浮窗展示说明,替代摊开的灰字行。
