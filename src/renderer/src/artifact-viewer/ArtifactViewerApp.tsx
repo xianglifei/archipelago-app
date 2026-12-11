@@ -188,6 +188,7 @@ export default function ArtifactViewerApp() {
   const [mermaidErr, setMermaidErr] = useState<string | null>(null)
   const [exportNote, setExportNote] = useState<string | null>(null)
   const [stagedFrame, setStagedFrame] = useState<{ kind: 'html' | 'svg'; url: string } | null>(null)
+  const [stageErrReason, setStageErrReason] = useState<'too-large' | 'read-error' | null>(null)
 
   // Artifacts 2.0 阶段一:双向批注协作与回传状态
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -488,17 +489,28 @@ export default function ArtifactViewerApp() {
   useEffect(() => {
     if (!sandboxFrameKind || sandboxFrameContent === null) {
       setStagedFrame(null)
+      setStageErrReason(null)
       return
     }
     let alive = true
+    setStageErrReason(null)
     void api
       .artifactViewerStageFrame({ kind: sandboxFrameKind, content: sandboxFrameContent })
       .then((res) => {
         if (!alive) return
-        setStagedFrame(res.ok ? { kind: sandboxFrameKind, url: res.url } : null)
+        if (res.ok) {
+          setStagedFrame({ kind: sandboxFrameKind, url: res.url })
+          setStageErrReason(null)
+        } else {
+          setStagedFrame(null)
+          setStageErrReason(res.reason === 'too-large' ? 'too-large' : 'read-error')
+        }
       })
       .catch(() => {
-        if (alive) setStagedFrame(null)
+        if (alive) {
+          setStagedFrame(null)
+          setStageErrReason('read-error')
+        }
       })
     return () => {
       alive = false
@@ -945,6 +957,11 @@ export default function ArtifactViewerApp() {
                   sandbox="allow-scripts"
                   src={stagedFrame.url}
                 />
+              ) : stageErrReason ? (
+                <div className="av-error">
+                  <FileWarning size={22} />
+                  <p>{t(errorTextKey(stageErrReason))}</p>
+                </div>
               ) : (
                 <div className="av-hint">{t('artifact.rendering')}</div>
               )}
@@ -962,6 +979,11 @@ export default function ArtifactViewerApp() {
                   sandbox="allow-scripts"
                   src={stagedFrame.url}
                 />
+              ) : stageErrReason ? (
+                <div className="av-error">
+                  <FileWarning size={22} />
+                  <p>{t(errorTextKey(stageErrReason))}</p>
+                </div>
               ) : (
                 <div className="av-hint">{t('artifact.rendering')}</div>
               )}

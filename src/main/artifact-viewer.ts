@@ -288,9 +288,9 @@ export function openArtifactViewer(input: ArtifactOpenInput): void {
     if (url.startsWith('file://')) return
     event.preventDefault()
   })
-  // 子帧导航闸:仅放行受控沙箱协议帧,防止作品脚本把 iframe 跳往外站或 file://
+  // 子帧导航闸:仅放行同文档锚点跳转(#section)与受控沙箱协议帧,防止作品脚本把 iframe 跳往外站或 file://
   win.webContents.on('will-frame-navigate', (details) => {
-    if (details.isMainFrame) return
+    if (details.isMainFrame || details.isSameDocument) return
     if (parseArtifactSandboxToken(details.url) !== null) return
     details.preventDefault()
   })
