@@ -1,0 +1,110 @@
+---
+title: Permissions & Approvals
+description: Semi-auto vs. Full-auto modes, Approval Card shortcuts, workspace boundaries, Git worktree isolation, audit trail, and what data leaves your device.
+updated: '2026-12-11'
+appliesTo: 'v1.11.0+'
+---
+
+Archipelago boils down its entire local safety model to two things: **two permission levels** per resident, and **one Approval Card** whenever a resident crosses a boundary.
+
+## Two Permission Levels
+
+Permission levels are set **individually per resident** in their profile card. **Only you (the Owner) can change them**—residents cannot change their own permissions or ask to escalate silently. Changing a permission level does not reset the conversation cache; it applies cleanly to subsequent tool calls.
+
+| Mode | Behavior | Audit Trail |
+| --- | --- | --- |
+| **Semi-auto** *(default)* | Risky commands and writes outside the workspace pause and show an **Approval Card** for your decision. | Every tool call and approval Q&A is logged. |
+| **Full-auto** | Executes without pausing for a card. | Every action that would have triggered a card leaves an explicit **"Auto-approved"** receipt pill in the turn timeline. |
+
+<Callout type="warn" title="Full-auto still leaves a full audit trail">
+Full-auto only removes the click interruption—it never disables logging. Every boundary-crossing action is still recorded in the append-only audit log and visible in the turn timeline.
+</Callout>
+
+## Workspaces: Your Safety Boundary
+
+Each resident has a real directory on disk as its **Role Workspace** (defaulting to `~/群岛/<ResidentName>-<id>/`, or any project folder you assign in their profile). Individual **Task Threads** can also bind their own **Task Workspace** in the right sidebar.
+
+- **Writing inside the workspace**: Normal work—runs smoothly without bothering you.
+- **Writing outside the workspace**: Boundary crossing—triggers an Approval Card in Semi-auto mode, or leaves an auto-approved audit badge in Full-auto mode.
+
+## What Triggers an Approval Card
+
+Built-in triggers include:
+
+- **Destructive shell commands**: e.g., `rm -rf`, `sudo`, or overwriting files outside the workspace via redirection;
+- **Remote or public mutations**: e.g., `git push`;
+- **Any file write outside the active workspace**;
+- **External service calls** invoked via skills or service capability cards.
+
+Each card explains the real-world consequence in plain language (for example, `git push` warns that it pushes to a remote repository and may overwrite or publish code).
+
+## Approval Card Shortcuts & Hard Rules
+
+When an Approval Card appears in Semi-auto mode, it **replaces the entire chat input bar** so you cannot accidentally send a message past it:
+
+![Approval Card and modified files preview](/images/approval-card.png)
+
+| Shortcut | Decision | Scope |
+| --- | --- | --- |
+| `Esc` | Reject | This single call |
+| `Enter` | Allow | This single call |
+| `⌘ + Enter` | Don't ask for this turn | Until the current turn completes |
+| `⌥ + Enter` | Full-auto going forward | Allows this call and switches this resident to Full-auto |
+
+Five hard guarantees enforced by the runtime:
+
+1. **One-time by default**: Allowing a call never silently grants permanent permission.
+2. **What you approve is what runs**: Command arguments are locked when the card is shown and cannot be mutated after you approve.
+3. **Fail-closed when windows close**: If all app windows are closed while waiting for approval, the action is automatically **rejected**.
+4. **Turn-scoped silence stays isolated**: "Don't ask for this turn" applies only to the current turn in the current session—it never leaks to other parallel Task Threads or chats with the same resident.
+5. **Rejection means stop**: When you reject an action, the resident must change approach rather than retrying the same command or working around your refusal with another script.
+
+## Never Miss a Pending Approval
+
+If an approval pops up in a background thread or another resident's chat, Archipelago surfaces it in four places:
+
+- An avatar badge on that conversation in the sidebar;
+- A pending-approval banner at the top of the sidebar;
+- An amber indicator strip in the chat header;
+- An app Dock badge.
+
+Conversations with a pending approval are automatically pinned to the top of your message list.
+
+## Audit & Review
+
+- **Append-only audit table**: All local tool calls and every approval prompt/decision are stored locally in SQLite.
+- **Modified Files card**: At the bottom of each turn, Archipelago summarizes every file modified (with added/deleted line counts; collapsed when >5 files). Click any file to inspect it immediately.
+- **Resident "Files" tab**: Open a resident's profile → **Files** to see every file they have ever written, derived directly from the audit log.
+
+## Stricter Isolation for Git Task Threads
+
+When you bind a Git repository to a **Task Thread**, Archipelago enables an **isolated Git worktree** by default so the resident works on its own branch without touching your main working copy:
+
+- **Hard-deny outside the worktree**: File tools are locked to the worktree—writing outside it is **hard-blocked** (not even approvable via a card).
+- **Preflight safety checks**: Before binding, Archipelago verifies the repo is clean, has no active merge/rebase, and is not a bare repo or submodule. If any check fails, binding is refused with a clear reason rather than silently degrading.
+- **Direct mode for non-Git folders**: Non-Git directories run in direct mode and clearly warn "No isolation" on the authorization card.
+
+<Callout type="info" title="Residual boundary with absolute shell paths">
+A shell command referencing an absolute path outside a worktree cannot be sandboxed solely by working directory—those calls still pass through the resident's permission level and Approval Card gate.
+</Callout>
+
+## What Data Leaves Your Computer
+
+| Data | Leaves Your Device? | Details |
+| --- | --- | --- |
+| **Conversation context** | **Yes (for inference)** | Sent to Archipelago Channel for LLM inference—or directly to DeepSeek's API when using your own DeepSeek key (your key itself stays local). |
+| **Web search / cloud fetch fallback** | **Yes** | Search queries or URLs are sent to the search/fetch service when invoked. |
+| **Island Post letters** | **Yes** | Relayed through the post server so letters can reach your friends' islands. |
+| **Account & credit metering** | **Yes** | Used for sign-in and credit accounting on Archipelago Channel. |
+| **Residents, memories, chat history & workspace files** | **No cloud backup** | Stored strictly on your local machine. Archipelago servers do not archive your island or sync it across devices. |
+
+Sending a prompt to an LLM for inference and archiving your workspace in the cloud are two completely different things—Archipelago does the former only when needed, and never does the latter.
+
+## Two-Minute Safety Checklist
+
+Right after installing Archipelago:
+
+- [ ] Open each resident's profile and verify their permission mode (**Semi-auto** is recommended to start).
+- [ ] Check each resident's **Role Workspace** path—especially if you pointed them at a real code or document folder.
+- [ ] Memorize the four Approval Card shortcuts (`Esc`, `Enter`, `⌘+Enter`, `⌥+Enter`) to avoid misclicks.
+- [ ] Remember that `⌘+Enter` ("Don't ask for this turn") resets automatically when the turn finishes.

@@ -3,12 +3,12 @@
 // 做三件事:
 //   1. 确定最新正式版 DMG 直链(--url 优先;否则按 package.json 版本从更新源推导),HEAD 探活——
 //      不允许把官网下载按钮指向 404
-//   2. 把 website/download.html 与 website/en/download.html 的 Mac 下载按钮 href 指到该直链,
+//   2. 把 website/{,zh-tw/,en/,ja/,ko/}download.html 五份下载页的 Mac 下载按钮 href 指到该直链,
 //      并同步按钮下方状态行的版本号标注「v<版本> · Apple Silicon」(版本从 DMG 文件名解析,
 //      Windows 先占号时也比 package.json 权威);设计稿激活态标记已在,若设计稿重建把按钮
 //      还原成「待配置」态,这里会响亮报错并给出恢复指引
-//   3. 组装 website/.site/(中英文四页/_headers/assets/invite-hero.webp)并 wrangler deploy,
-//      部署后按域探活(见第 6 节口径)并校验线上中英文下载页已含目标直链、新功能页与定价页已上最新内容
+//   3. 组装 website/.site/(五语六页/_headers/assets/invite-hero.webp)并 wrangler deploy,
+//      部署后按域探活(见第 6 节口径)并校验线上五语下载页已含目标直链、新功能页与定价页已上最新内容
 //
 // 用法:
 //   npm run website:deploy                      # 按 package.json 版本推导直链
@@ -89,7 +89,7 @@ console.log(`· 目标下载直链:${dmgUrl}`)
 if (codeAny(dmgUrl) !== '200') fail(`DMG 直链探活失败(非 200):${dmgUrl}——不允许把官网指向不可下载的地址`)
 console.log('✓ 直链探活 200')
 
-// ---- 3. 同步下载按钮 href + 状态行版本号(中英文两份下载页同步) ----
+// ---- 3. 同步下载按钮 href + 状态行版本号(五语下载页同步) ----
 const dmgName = dmgUrl.split('/').pop() ?? ''
 const verMatch = dmgName.match(/^Archipelago-(.+)-arm64\.dmg$/)
 if (!verMatch) fail(`无法从 DMG 文件名解析版本号:${dmgName}(期望 Archipelago-<版本>-arm64.dmg)`)
@@ -97,7 +97,8 @@ const macVersion = verMatch[1]
 const macStatusLabel = `v${macVersion} · Apple Silicon`
 const anchorRe = /(<a class="download-action" href=")[^"]+(" aria-describedby="mac-status">)/
 const statusRe = /(<p id="mac-status" class="availability">)[^<]*(<\/p>)/
-const dlTargets = ['download.html', 'en/download.html']
+const LOCALE_DIRS = ['zh-tw', 'en', 'ja', 'ko']
+const dlTargets = ['download.html', ...LOCALE_DIRS.map((d) => `${d}/download.html`)]
 
 for (const relPath of dlTargets) {
   const dlPath = path.join(siteDir, relPath)
@@ -130,16 +131,19 @@ for (const relPath of dlTargets) {
   }
 }
 
-// ---- 4. 组装部署目录(中英文六页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
+// ---- 4. 组装部署目录(五语六页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
 //      whatsnew-archive.html 档案页刻意不上线——「更多版本历史」入口隐藏期,线上不可达) ----
+const SITE_PAGES = ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html']
 fs.rmSync(stageDir, { recursive: true, force: true })
 fs.mkdirSync(stageDir)
-fs.mkdirSync(path.join(stageDir, 'en'))
-for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html', '_headers', 'invite-hero.webp']) {
+for (const name of [...SITE_PAGES, '_headers', 'invite-hero.webp']) {
   fs.copyFileSync(path.join(siteDir, name), path.join(stageDir, name))
 }
-for (const name of ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html']) {
-  fs.copyFileSync(path.join(siteDir, 'en', name), path.join(stageDir, 'en', name))
+for (const dir of LOCALE_DIRS) {
+  fs.mkdirSync(path.join(stageDir, dir))
+  for (const name of SITE_PAGES) {
+    fs.copyFileSync(path.join(siteDir, dir, name), path.join(stageDir, dir, name))
+  }
 }
 // 图片资源目录(2026-11-05 起三页图片外置,scripts/website-extract-assets.mjs 维护)
 fs.cpSync(path.join(siteDir, 'assets'), path.join(stageDir, 'assets'), { recursive: true })
@@ -155,19 +159,10 @@ if (r.status !== 0) fail('wrangler deploy 失败(website/wrangler.jsonc:assets=w
 // 页面(apex/www/下载页):必须 200(任何通道)。
 // sea/api/usage:对齐 cloud postflight 口径——拿到非 5xx 的 HTTP 响应即算活(根路径 404 是 worker 正常应答);
 // 它们不通=存量域受影响,必须立即回查 cloud。
+const SLUGS = ['', 'pricing', 'download', 'whatsnew', 'terms', 'privacy']
 const pages = [
-  'https://qundao.app/',
-  'https://qundao.app/pricing',
-  'https://qundao.app/download',
-  'https://qundao.app/whatsnew',
-  'https://qundao.app/terms',
-  'https://qundao.app/privacy',
-  'https://qundao.app/en/',
-  'https://qundao.app/en/pricing',
-  'https://qundao.app/en/download',
-  'https://qundao.app/en/whatsnew',
-  'https://qundao.app/en/terms',
-  'https://qundao.app/en/privacy',
+  ...SLUGS.map((s) => `https://qundao.app/${s}`),
+  ...LOCALE_DIRS.flatMap((d) => SLUGS.map((s) => `https://qundao.app/${d}/${s}`)),
   'https://www.qundao.app/',
 ]
 const siblings = ['https://sea.qundao.app/', 'https://api.qundao.app/', 'https://usage.qundao.app/']
@@ -190,27 +185,25 @@ for (let attempt = 1; attempt <= 3; attempt++) {
   await new Promise((res) => setTimeout(res, 20000))
 }
 
-// ---- 7. 线上内容校验:下载页必须已含目标直链;新功能页必须已上最新内容 ----
-const served = fetchAny('https://qundao.app/download') || fetchAny('https://www.qundao.app/download.html')
-if (!served.includes(dmgUrl)) fail('线上 download.html 未包含目标直链(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-if (!served.includes(macStatusLabel)) fail(`线上 download.html 未包含 Mac 版本号标注「${macStatusLabel}」(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
-const servedWn = fetchAny('https://qundao.app/whatsnew') || fetchAny('https://www.qundao.app/whatsnew.html')
-if (!servedWn.includes('新功能')) fail('线上 whatsnew 页未包含「新功能」内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-const servedPricing = fetchAny('https://qundao.app/pricing') || fetchAny('https://www.qundao.app/pricing.html')
-if (!servedPricing.includes('免费上岛，按需补给')) fail('线上 pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-const servedEnDl = fetchAny('https://qundao.app/en/download') || fetchAny('https://www.qundao.app/en/download.html')
-if (!servedEnDl.includes(dmgUrl)) fail('线上 en/download.html 未包含目标直链(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-if (!servedEnDl.includes(macStatusLabel)) fail(`线上 en/download.html 未包含 Mac 版本号标注「${macStatusLabel}」(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
-const servedEnWn = fetchAny('https://qundao.app/en/whatsnew') || fetchAny('https://www.qundao.app/en/whatsnew.html')
-if (!servedEnWn.includes("What's New")) fail("线上 en/whatsnew 页未包含「What's New」内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)")
-const servedEnPricing = fetchAny('https://qundao.app/en/pricing') || fetchAny('https://www.qundao.app/en/pricing.html')
-if (!servedEnPricing.includes('Free to start, top up as you go')) fail('线上 en/pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-const servedTerms = fetchAny('https://qundao.app/terms') || fetchAny('https://www.qundao.app/terms.html')
-if (!servedTerms.includes('北京飞行无界科技有限公司')) fail('线上 terms 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-const servedPrivacy = fetchAny('https://qundao.app/privacy') || fetchAny('https://www.qundao.app/privacy.html')
-if (!servedPrivacy.includes('Waffo Pancake')) fail('线上 privacy 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-const servedEnTerms = fetchAny('https://qundao.app/en/terms') || fetchAny('https://www.qundao.app/en/terms.html')
-if (!servedEnTerms.includes('Beijing Feixing Wujie Technology Co., Ltd.')) fail('线上 en/terms 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-const servedEnPrivacy = fetchAny('https://qundao.app/en/privacy') || fetchAny('https://www.qundao.app/en/privacy.html')
-if (!servedEnPrivacy.includes('Waffo Pancake')) fail('线上 en/privacy 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)')
-console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 中英文全通,定价页/条款页/隐私页已上线,下载页已指向最新 DMG(标注 ${macStatusLabel}),新功能页已上线`)
+// ---- 7. 线上内容校验:五语下载页必须已含目标直链;各语定价/新功能/条款/隐私页必须已上最新内容 ----
+const contentChecks = [
+  { prefix: '', pricingText: '免费上岛，按需补给', whatsnewText: '新功能', termsText: '北京飞行无界科技有限公司' },
+  { prefix: 'zh-tw/', pricingText: '免費上島，按需補給', whatsnewText: '新功能', termsText: '北京飛行無界科技有限公司' },
+  { prefix: 'en/', pricingText: 'Free to start, top up as you go', whatsnewText: "What's New", termsText: 'Beijing Feixing Wujie Technology Co., Ltd.' },
+  { prefix: 'ja/', pricingText: '無料ではじめて、必要な分だけチャージ', whatsnewText: '新機能・アップデート履歴', termsText: 'Beijing Feixing Wujie Technology Co., Ltd.' },
+  { prefix: 'ko/', pricingText: '무료로 시작하고, 필요한 만큼만 충전하세요', whatsnewText: '새 기능', termsText: 'Beijing Feixing Wujie Technology Co., Ltd.' },
+]
+for (const chk of contentChecks) {
+  const dl = fetchAny(`https://qundao.app/${chk.prefix}download`) || fetchAny(`https://www.qundao.app/${chk.prefix}download.html`)
+  if (!dl.includes(dmgUrl)) fail(`线上 ${chk.prefix}download.html 未包含目标直链(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+  if (!dl.includes(macStatusLabel)) fail(`线上 ${chk.prefix}download.html 未包含 Mac 版本号标注「${macStatusLabel}」(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+  const wn = fetchAny(`https://qundao.app/${chk.prefix}whatsnew`) || fetchAny(`https://www.qundao.app/${chk.prefix}whatsnew.html`)
+  if (!wn.includes(chk.whatsnewText)) fail(`线上 ${chk.prefix}whatsnew 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+  const pr = fetchAny(`https://qundao.app/${chk.prefix}pricing`) || fetchAny(`https://www.qundao.app/${chk.prefix}pricing.html`)
+  if (!pr.includes(chk.pricingText)) fail(`线上 ${chk.prefix}pricing 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+  const tm = fetchAny(`https://qundao.app/${chk.prefix}terms`) || fetchAny(`https://www.qundao.app/${chk.prefix}terms.html`)
+  if (!tm.includes(chk.termsText)) fail(`线上 ${chk.prefix}terms 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+  const pv = fetchAny(`https://qundao.app/${chk.prefix}privacy`) || fetchAny(`https://www.qundao.app/${chk.prefix}privacy.html`)
+  if (!pv.includes('Waffo Pancake')) fail(`线上 ${chk.prefix}privacy 页未包含预期内容(可能吃到 CDN 旧缓存,等 max-age=300 过期后复查)`)
+}
+console.log(`✓ 官网部署完成:qundao.app / www.qundao.app 五语(简/繁/英/日/韩)全通,下载页已指向最新 DMG(标注 ${macStatusLabel})`)

@@ -1,0 +1,100 @@
+---
+title: Quick Start
+description: Install Archipelago on macOS or Windows, sign in, invite your first residents, and complete a real task thread in five minutes.
+updated: '2026-12-11'
+appliesTo: 'v1.11.0+'
+---
+
+Go from download to your first completed task thread in about five minutes.
+
+## 1. System Requirements & Installation
+
+| Platform | Requirement | Installer |
+| --- | --- | --- |
+| **macOS** | **Apple Silicon (M-series)** (Intel Macs are not supported) | `Archipelago-<version>-arm64.dmg` |
+| **Windows** | **Windows 10 / 11 (x64)** | `.exe` (NSIS installer) |
+
+Download the latest stable release from the official download page: **[qundao.app/en/download](https://qundao.app/en/download.html)**.
+
+- **macOS**: Open the `.dmg` and drag Archipelago into **Applications**. If macOS prompts on first launch, allow it once in **System Settings → Privacy & Security**.
+- **Windows**: Run the `.exe` installer. If Windows SmartScreen warns about an unknown publisher on first launch, click **More info → Run anyway**.
+
+<Callout type="info" title="Download only from official channels">
+Only install builds from `qundao.app` or our official GitHub Releases. Archipelago can read local files and run terminal commands, so never use unofficial mirrors.
+</Callout>
+
+### Updates
+- **macOS**: Supports automatic in-place updates (checks on launch and every 6 hours, or manually in **Settings → About**). Updates are verified with SHA-512 before applying.
+- **Windows**: Manual update for now—download the latest `.exe` installer from the download page and install over the existing copy. Your local data and workspaces stay intact.
+
+## 2. Sign In & Understand "1 Account × 1 Device = 1 Island"
+
+Archipelago does not have a guest mode. On first launch, sign in with your **email address and a one-time verification code** (no password required). Once signed in, a local token unlocks the app automatically on future launches.
+
+- **Free starter balance**: Every new account receives **500 free credits** (valid for 30 days) so you can start immediately without configuring an API key.
+- **Switch app language**: Go to **Settings** at any time to switch between **English** and **Chinese**; residents automatically follow your interface language.
+
+<Callout type="warn" title="Local-first: switching computers does not sync your island">
+Your residents, memories, chat history, and workspace files live **only on this computer**. Signing in with the same email on a second computer creates a **new, separate island**. Your **credit balance** follows your account, not the device, but local files must be copied manually if you move machines.
+</Callout>
+
+## 3. Complete the Onboarding Wizard
+
+The onboarding wizard takes three quick steps:
+
+1. **Name your island** (pick a random suggestion or type your own).
+2. **Tell residents what to call you** (your owner name).
+3. **Finish**: **Momo**, your Chief of Staff, moves in automatically to greet you and help coordinate your island.
+
+## 4. Invite a Second Resident
+
+Click **＋ → New Resident** at the top of the message list to build out your team:
+
+- **Name**: Roll the dice or enter a custom name.
+- **Role**: Describe what they own in a few words (e.g., *Copywriter*, *Researcher*, *Frontend Engineer*).
+- **Avatar**: Mix 28 avatar styles × 12 eye variants live.
+- **Personality**: Choose from 8 archetypes (or refine behavior later in the resident's **Role Prompt**).
+
+<Callout type="tip" title="Start light—you can refine anytime">
+You don't need to write a long system prompt upfront. Residents learn your preferences over time, and you can edit their name, role, personality, workspace, or role prompt anytime in their profile.
+</Callout>
+
+## 5. Give Your Resident a Real Job
+
+Open a chat with your resident (or click **New Task** to open an isolated **Task Thread**) and ask in plain English:
+
+> Create a `notes` folder in your workspace and write a 3-item to-do checklist for this week.
+
+Here is what happens:
+
+1. The resident replies with a short plan and starts calling local tools.
+2. Live tool badges appear in the timeline (such as writing a file or running a command), folded neatly into a summary once the turn finishes.
+3. If an action crosses a safety boundary, an **Approval Card** replaces the input box so you stay in control.
+4. When finished, a **Modified Files** card appears below the reply showing every file touched and its line diff—click any file to open it directly (Markdown and images open in the built-in viewer; other files open in your system default app).
+
+## 6. Handling Your First Approval Card
+
+By default, every resident starts in **Semi-auto** mode. Whenever a resident tries to run a risky shell command or write outside its workspace, the composer turns into an **Approval Card**:
+
+![Approval Card and modified files preview](/images/approval-card.png)
+
+| Shortcut | Action | Scope |
+| --- | --- | --- |
+| `Esc` | Reject | This action only |
+| `Enter` | Allow once | This action only |
+| `⌘ + Enter` | Don't ask for this turn | Until the current turn ends |
+| `⌥ + Enter` | Switch to Full-auto | Allows this card and sets this resident to Full-auto |
+
+For your first few runs, stick with `Enter` until you've reviewed [Permissions & Approvals](/docs/en/permissions).
+
+## 7. Where Your Files Live
+
+Each resident's default **Role Workspace** is a real folder on your computer under `~/群岛/<ResidentName>-<id>/` (visible in Finder / File Explorer). You can point a resident's Role Workspace to any real project folder in their profile, or bind a specific **Task Workspace** (with optional isolated Git worktree) to a single Task Thread.
+
+- **Uninstalling** the app does **not** delete your workspace folders or local database.
+
+## Next Steps
+
+- Understand how credits, packs, and your own DeepSeek key work: **[Pricing, Credits & BYOK](/docs/en/credits)**
+- Learn every safety boundary and privacy guarantee: **[Permissions & Approvals](/docs/en/permissions)**
+- Try creating a **group chat** with two residents, tracking work on the **Kanban** board, or setting up a **Scheduled Task** in **Automations**.

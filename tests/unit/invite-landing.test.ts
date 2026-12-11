@@ -136,4 +136,42 @@ describe('invite-landing Worker 五态与中英双语', () => {
     ).text()
     expect(unreachHtml).toContain('Invitation Unavailable')
   })
+
+  it('Accept-Language 识别繁體中文 / 日語 / 韓語並渲染對應邀請頁與下載連結', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+
+    const twHtml = await (
+      await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'zh-TW,zh;q=0.9' } }))
+    ).text()
+    expect(twHtml).toContain('<html lang="zh-TW">')
+    expect(twHtml).toContain('複製邀請碼')
+    expect(twHtml).toContain('https://qundao.app/zh-tw/download.html')
+
+    const jaHtml = await (
+      await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'ja-JP,ja;q=0.9,en;q=0.8' } }))
+    ).text()
+    expect(jaHtml).toContain('<html lang="ja">')
+    expect(jaHtml).toContain('招待コードをコピー')
+    expect(jaHtml).toContain('https://qundao.app/ja/download.html')
+
+    const koHtml = await (
+      await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'ko-KR,ko;q=0.9,en;q=0.8' } }))
+    ).text()
+    expect(koHtml).toContain('<html lang="ko">')
+    expect(koHtml).toContain('초대 코드 복사')
+    expect(koHtml).toContain('https://qundao.app/ko/download.html')
+  })
+
+  it('?lang=zh-tw / ja / ko 寫入對應 qd_lang Cookie 並提供五語切換選單', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+
+    const resJa = await landing.fetch(new Request('https://qundao.app/i/ABC234?lang=ja'))
+    expect(resJa.headers.get('set-cookie')).toContain('qd_lang=ja')
+    const htmlJa = await resJa.text()
+    expect(htmlJa).toContain('简体中文')
+    expect(htmlJa).toContain('繁體中文')
+    expect(htmlJa).toContain('English')
+    expect(htmlJa).toContain('日本語')
+    expect(htmlJa).toContain('한국어')
+  })
 })
