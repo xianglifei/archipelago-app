@@ -69,6 +69,8 @@ export const IPC = {
   ArtifactViewerExport: 'arch:artifact-viewer:export',
   /** Artifact 预览窗回传批注/修错给来源居民 */
   ArtifactViewerSendFeedback: 'arch:artifact-viewer:send-feedback',
+  /** Artifact 预览窗在独立沙箱协议暂存 HTML/SVG 帧(避免 srcdoc 继承宿主 CSP) */
+  ArtifactViewerStageFrame: 'arch:artifact-viewer:stage-frame',
   WorkspaceOpen: 'arch:workspace:open',
   HiddenDmsGet: 'arch:hidden-dms:get',
   HiddenDmsSet: 'arch:hidden-dms:set',

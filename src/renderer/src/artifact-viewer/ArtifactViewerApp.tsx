@@ -28,8 +28,6 @@ import type { ArtifactReadResult, ArtifactSource, Bot } from '@shared/types'
 import type { ArtifactViewerLoadEvent } from '@shared/ipc-channels'
 import {
   ARTIFACT_BRIDGE_FLAG,
-  buildArtifactHtmlSrcdoc,
-  buildArtifactSvgSrcdoc,
   formatArtifactFeedbackPrompt,
   sanitizePickedElement,
   type ArtifactBridgeMessage,
@@ -189,6 +187,7 @@ export default function ArtifactViewerApp() {
   const [mermaidSvg, setMermaidSvg] = useState<string | null>(null)
   const [mermaidErr, setMermaidErr] = useState<string | null>(null)
   const [exportNote, setExportNote] = useState<string | null>(null)
+  const [stagedFrame, setStagedFrame] = useState<{ kind: 'html' | 'svg'; url: string } | null>(null)
 
   // Artifacts 2.0 阶段一:双向批注协作与回传状态
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -398,7 +397,7 @@ export default function ArtifactViewerApp() {
 
   useEffect(() => {
     postAnnotateState(elementPickActive)
-  }, [postAnnotateState, elementPickActive, reloadTick, state])
+  }, [postAnnotateState, elementPickActive, reloadTick, state, stagedFrame])
 
   // Listen to sandboxed iframe bridge messages (runtime errors + external links + annotate element picks)
   useEffect(() => {
@@ -478,15 +477,33 @@ export default function ArtifactViewerApp() {
     }
   }, [state, reloadTick])
 
-  const htmlSrcdoc = useMemo(() => {
-    if (state.status !== 'ok' || state.kind !== 'html') return ''
-    return buildArtifactHtmlSrcdoc(state.content)
-  }, [state])
+  // 通过独立非本地协议 arch-artifact:// 暂存并加载 HTML/SVG 沙箱帧,彻底规避 <iframe srcdoc> 继承宿主 CSP 拦截内联/桥接脚本
+  const needsSandboxedFrame =
+    state.status === 'ok' &&
+    tab === 'preview' &&
+    (state.kind === 'html' || (state.kind === 'svg' && elementPickActive))
+  const sandboxFrameKind = needsSandboxedFrame ? (state.kind as 'html' | 'svg') : null
+  const sandboxFrameContent = needsSandboxedFrame ? state.content : null
 
-  const svgSrcdoc = useMemo(() => {
-    if (state.status !== 'ok' || state.kind !== 'svg' || !elementPickActive) return ''
-    return buildArtifactSvgSrcdoc(state.content)
-  }, [state, elementPickActive])
+  useEffect(() => {
+    if (!sandboxFrameKind || sandboxFrameContent === null) {
+      setStagedFrame(null)
+      return
+    }
+    let alive = true
+    void api
+      .artifactViewerStageFrame({ kind: sandboxFrameKind, content: sandboxFrameContent })
+      .then((res) => {
+        if (!alive) return
+        setStagedFrame(res.ok ? { kind: sandboxFrameKind, url: res.url } : null)
+      })
+      .catch(() => {
+        if (alive) setStagedFrame(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [sandboxFrameKind, sandboxFrameContent, reloadTick])
 
   // Render SVG and Mermaid output via Blob URL in <img> for script-free zoom & export
   const vectorSvgText = useMemo(() => {
@@ -919,27 +936,35 @@ export default function ArtifactViewerApp() {
 
           {state.status === 'ok' && tab === 'preview' && state.kind === 'html' && (
             <div className={`av-html-stage${viewport === 'mobile' ? ' mobile' : ''}`}>
-              <iframe
-                ref={iframeRef}
-                key={reloadTick}
-                className="av-iframe"
-                title={state.title}
-                sandbox="allow-scripts"
-                srcDoc={htmlSrcdoc}
-              />
+              {stagedFrame?.kind === 'html' ? (
+                <iframe
+                  ref={iframeRef}
+                  key={stagedFrame.url}
+                  className="av-iframe"
+                  title={state.title}
+                  sandbox="allow-scripts"
+                  src={stagedFrame.url}
+                />
+              ) : (
+                <div className="av-hint">{t('artifact.rendering')}</div>
+              )}
             </div>
           )}
 
           {state.status === 'ok' && tab === 'preview' && state.kind === 'svg' && elementPickActive && (
             <div className="av-html-stage">
-              <iframe
-                ref={iframeRef}
-                key={`svg-${reloadTick}`}
-                className="av-iframe"
-                title={state.title}
-                sandbox="allow-scripts"
-                srcDoc={svgSrcdoc}
-              />
+              {stagedFrame?.kind === 'svg' ? (
+                <iframe
+                  ref={iframeRef}
+                  key={stagedFrame.url}
+                  className="av-iframe"
+                  title={state.title}
+                  sandbox="allow-scripts"
+                  src={stagedFrame.url}
+                />
+              ) : (
+                <div className="av-hint">{t('artifact.rendering')}</div>
+              )}
             </div>
           )}
 

@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   ARTIFACT_BRIDGE_FLAG,
   ARTIFACT_COMMENT_NOTE_MAX,
   ARTIFACT_COMMENTS_MAX_COUNT,
   ARTIFACT_HTML_CSP,
+  ARTIFACT_SANDBOX_SCHEME,
   ARTIFACT_SELECTOR_MAX,
   ARTIFACT_SNIPPET_MAX,
   buildArtifactHtmlSrcdoc,
+  buildArtifactSandboxDocument,
+  buildArtifactSandboxUrl,
   buildArtifactSvgSrcdoc,
   detectArtifactKindFromLang,
   detectArtifactKindFromPath,
   formatArtifactFeedbackPrompt,
   formatArtifactRuntimeErrorPrompt,
   isArtifactPath,
+  parseArtifactSandboxToken,
   sanitizeArtifactComments,
   sanitizePickedElement
 } from '../../src/shared/artifact-core'
@@ -84,6 +90,40 @@ describe('artifact-core', () => {
     expect(svgDoc).toContain('set-annotate')
     expect(svgDoc).toContain('element-picked')
     expect(svgDoc).toContain('<circle cx="50" cy="50" r="40"/>')
+  })
+
+  it('独立沙箱协议 URL 拼装与校验严格收口,拒绝非法协议/主机/路径/查询串', () => {
+    const token = 'a1b2c3d4e5f60708'
+    const url = buildArtifactSandboxUrl(token)
+    expect(url).toBe(`${ARTIFACT_SANDBOX_SCHEME}://sandbox/${token}`)
+    expect(parseArtifactSandboxToken(url)).toBe(token)
+
+    expect(parseArtifactSandboxToken('https://sandbox/a1b2c3d4e5f60708')).toBeNull()
+    expect(parseArtifactSandboxToken(`${ARTIFACT_SANDBOX_SCHEME}://other/${token}`)).toBeNull()
+    expect(parseArtifactSandboxToken(`${ARTIFACT_SANDBOX_SCHEME}://sandbox/${token}?x=1`)).toBeNull()
+    expect(parseArtifactSandboxToken(`${ARTIFACT_SANDBOX_SCHEME}://sandbox/${token}#hash`)).toBeNull()
+    expect(parseArtifactSandboxToken(`${ARTIFACT_SANDBOX_SCHEME}://sandbox/a/b`)).toBeNull()
+    expect(parseArtifactSandboxToken(`${ARTIFACT_SANDBOX_SCHEME}://sandbox/short`)).toBeNull()
+    expect(() => buildArtifactSandboxUrl('../escape')).toThrow()
+
+    expect(buildArtifactSandboxDocument('html', '<p>Hi</p>')).toContain(ARTIFACT_BRIDGE_FLAG)
+    expect(buildArtifactSandboxDocument('svg', '<svg/>')).toContain(ARTIFACT_BRIDGE_FLAG)
+  })
+
+  it('源码契约:预览窗通过独立沙箱协议 src 加载 iframe(禁止回退到继承宿主 CSP 的 srcDoc)', () => {
+    const root = join(__dirname, '..', '..')
+    const viewerSrc = readFileSync(join(root, 'src/renderer/src/artifact-viewer/ArtifactViewerApp.tsx'), 'utf8')
+    const mainViewerSrc = readFileSync(join(root, 'src/main/artifact-viewer.ts'), 'utf8')
+    const mainIndexSrc = readFileSync(join(root, 'src/main/index.ts'), 'utf8')
+
+    expect(viewerSrc).not.toContain('srcDoc=')
+    expect(viewerSrc).toContain('artifactViewerStageFrame')
+    expect(viewerSrc).toContain('sandbox="allow-scripts"')
+
+    expect(mainViewerSrc).toContain("'Content-Security-Policy': ARTIFACT_HTML_CSP")
+    expect(mainViewerSrc).toContain('will-frame-navigate')
+    expect(mainIndexSrc).toContain('registerArtifactSandboxScheme()')
+    expect(mainIndexSrc).toContain('registerArtifactSandboxProtocol()')
   })
 
   it('sanitizePickedElement 与 sanitizeArtifactComments 对控制字符与超长输入进行消毒截断', () => {

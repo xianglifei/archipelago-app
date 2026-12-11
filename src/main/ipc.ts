@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { statSync } from 'node:fs'
 import type {
-  ArtifactExportInput, ArtifactExportResult, ArtifactFeedbackInput, ArtifactFeedbackResult, ArtifactOpenInput, ArtifactReadResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, CreditPackSku, CreditsCheckoutResult, DeepLinkAction, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
+  ArtifactExportInput, ArtifactExportResult, ArtifactFeedbackInput, ArtifactFeedbackResult, ArtifactOpenInput, ArtifactReadResult, ArtifactStageFrameInput, ArtifactStageFrameResult, AttachmentIntakeItem, BootState, BoardCard, BotCapability, BotFileEntry, BotPatch, BotSkillEntry, BotTask, CardActionResult, CardInput, CardsPrefs, ChatExportInput, ChatQuote, ConnectorDetail, ConversationPreview, CreateBotInput, CreditPackSku, CreditsCheckoutResult, DeepLinkAction, IslandConnectorSummary, IslandSkillDetail, IslandSkillSummary, FilesOpenWithFail, ImageFullReadResult, ImageReadResult, MdTextReadResult, OfficialCatalogData, CreateGroupInput, CreditsSnapshot, ExchangeDetail, MemoryPrefs, MessageAttachment, OwnerProfileState, OwnerSection, PostInviteInfo, TaskThreadInfo, PostInviteParsed, PostLetter, PostOverview, PostSendInput, RedeemResult, SeaLoginNext, SeaSessionState, SettingsSaveInput, SettingsState, TestConnectionInput, TestResult, UiLanguage, UpdateGroupInput, UpdatePrefsPatch, WizardGrantInfo, WizardInput, WizardResult
 } from '@shared/types'
 import { EV, IPC } from '@shared/ipc-channels'
 import { getProvider } from '@shared/providers'
@@ -38,7 +38,8 @@ import {
   openArtifactExternalUrl,
   openArtifactViewer,
   readTextForArtifactViewer,
-  setArtifactViewerPinned
+  setArtifactViewerPinned,
+  stageArtifactFrame
 } from './artifact-viewer'
 import { dispatchArtifactFeedback } from './artifact-feedback'
 import { botCapabilities } from './tools'
@@ -486,6 +487,10 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.ArtifactViewerSendFeedback, (e, input: ArtifactFeedbackInput): ArtifactFeedbackResult => {
     if (!isArtifactViewerSender(e.sender)) return { ok: false, reason: 'forbidden' }
     return dispatchArtifactFeedback(input)
+  })
+  ipcMain.handle(IPC.ArtifactViewerStageFrame, (e, input: ArtifactStageFrameInput): ArtifactStageFrameResult => {
+    if (!isArtifactViewerSender(e.sender)) return { ok: false, reason: 'forbidden' }
+    return stageArtifactFrame(input)
   })
 
   // 侧栏「已隐藏的对话」(UI 偏好,存 meta KV)

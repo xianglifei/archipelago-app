@@ -56,6 +56,7 @@ const api: RendererApi = {
   artifactViewerOpenExternal: (url) => ipcRenderer.invoke(IPC.ArtifactViewerOpenExternal, url),
   artifactViewerExport: (input) => ipcRenderer.invoke(IPC.ArtifactViewerExport, input),
   artifactViewerSendFeedback: (input) => ipcRenderer.invoke(IPC.ArtifactViewerSendFeedback, input),
+  artifactViewerStageFrame: (input) => ipcRenderer.invoke(IPC.ArtifactViewerStageFrame, input),
   workspaceOpen: (botId) => ipcRenderer.invoke(IPC.WorkspaceOpen, botId),
   hiddenDmsGet: () => ipcRenderer.invoke(IPC.HiddenDmsGet),
   hiddenDmsSet: (ids) => ipcRenderer.invoke(IPC.HiddenDmsSet, ids),

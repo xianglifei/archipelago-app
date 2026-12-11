@@ -7,6 +7,35 @@ export type ArtifactKind = 'html' | 'svg' | 'mermaid'
 /** 独立预览窗文本读取上限(2MB:单文件 HTML 常内联样式与图表数据,宽于 md-reader 的 256KB) */
 export const ARTIFACT_MAX_BYTES = 2 * 1024 * 1024
 
+/** Artifact 沙箱 iframe 独立非本地协议(避免 <iframe srcdoc> 继承宿主窗口 CSP 导致内联脚本/桥接脚本被拦) */
+export const ARTIFACT_SANDBOX_SCHEME = 'arch-artifact'
+export const ARTIFACT_SANDBOX_HOST = 'sandbox'
+const SANDBOX_TOKEN_RE = /^[a-zA-Z0-9_-]{8,64}$/
+
+/** 拼装受控沙箱预览帧 URL */
+export function buildArtifactSandboxUrl(token: string): string {
+  if (!SANDBOX_TOKEN_RE.test(token)) {
+    throw new Error('invalid-artifact-sandbox-token')
+  }
+  return `${ARTIFACT_SANDBOX_SCHEME}://${ARTIFACT_SANDBOX_HOST}/${token}`
+}
+
+/** 校验并解析沙箱帧 URL 里的 token;非法协议/主机/路径/查询串均返回 null */
+export function parseArtifactSandboxToken(rawUrl: string): string | null {
+  if (typeof rawUrl !== 'string' || !rawUrl) return null
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return null
+  }
+  if (parsed.protocol.toLowerCase() !== `${ARTIFACT_SANDBOX_SCHEME}:`) return null
+  if (parsed.hostname.toLowerCase() !== ARTIFACT_SANDBOX_HOST) return null
+  if (parsed.search || parsed.hash) return null
+  const m = /^\/([a-zA-Z0-9_-]{8,64})$/.exec(parsed.pathname)
+  return m?.[1] ?? null
+}
+
 /** 批注载荷长度与条数上限(防恶意页面构造超长选择器/正文塞爆居民上下文) */
 export const ARTIFACT_TAG_MAX = 32
 export const ARTIFACT_SELECTOR_MAX = 120
@@ -332,4 +361,9 @@ export function buildArtifactSvgSrcdoc(rawSvg: string): string {
   const style =
     '<style>html,body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;padding:24px;box-sizing:border-box;}svg{max-width:100%;height:auto;}</style>'
   return `<!doctype html><html><head><meta charset="utf-8">${meta}\n${style}\n${BRIDGE_SCRIPT}</head><body>${rawSvg}</body></html>`
+}
+
+/** 统一构造供独立沙箱协议下发的 HTML/SVG 文档(附内层 CSP meta 与桥接脚本) */
+export function buildArtifactSandboxDocument(kind: 'html' | 'svg', rawContent: string): string {
+  return kind === 'svg' ? buildArtifactSvgSrcdoc(rawContent) : buildArtifactHtmlSrcdoc(rawContent)
 }
