@@ -7,6 +7,8 @@ const ROOT = join(__dirname, '..', '..')
 const ZH_PAGES = ['index.html', 'pricing.html', 'download.html', 'whatsnew.html']
 const EN_PAGES = ['en/index.html', 'en/pricing.html', 'en/download.html', 'en/whatsnew.html']
 const ALL_PAGES = [...ZH_PAGES, ...EN_PAGES]
+const ALL_ZH_PAGES = [...ZH_PAGES, 'terms.html', 'privacy.html']
+const ALL_EN_PAGES = [...EN_PAGES, 'en/terms.html', 'en/privacy.html']
 
 function readSiteFile(relPath: string): string {
   return readFileSync(join(ROOT, 'website', relPath), 'utf8')
@@ -119,26 +121,66 @@ function runHeadScript(file: string, opts: SimOptions = {}) {
 }
 
 describe('官网中英双语:静态元数据与资源契约', () => {
-  it.each(ZH_PAGES)('%s 声明 lang="zh-CN"、CSP 放行内联脚本、含 hreflang 与页脚切换入口', (file) => {
+  it.each(ZH_PAGES)('%s 声明 lang="zh-CN"、CSP 放行内联脚本、含 hreflang 与顶栏切换入口', (file) => {
     const html = readSiteFile(file)
     expect(html).toContain('<html lang="zh-CN"')
     expect(html).toContain("script-src 'unsafe-inline'")
     expect(html).toContain('rel="alternate" hreflang="zh-CN"')
     expect(html).toContain('rel="alternate" hreflang="en"')
     expect(html).toContain('rel="alternate" hreflang="x-default"')
-    const footer = html.match(/<footer class="site-footer"[\s\S]*?<\/footer>/)?.[0] ?? ''
-    expect(footer).toContain('data-lang-switch="en"')
+    const nav = html.match(/<nav class="site-page-nav"[\s\S]*?<\/nav>/)?.[0] ?? ''
+    expect(nav).toContain('data-lang-switch="en"')
   })
 
-  it.each(EN_PAGES)('%s 声明 lang="en"、CSP 放行内联脚本、含 hreflang 与页脚中文入口', (file) => {
+  it.each(EN_PAGES)('%s 声明 lang="en"、CSP 放行内联脚本、含 hreflang 与顶栏中文入口', (file) => {
     const html = readSiteFile(file)
     expect(html).toContain('<html lang="en"')
     expect(html).toContain("script-src 'unsafe-inline'")
     expect(html).toContain('rel="alternate" hreflang="zh-CN"')
     expect(html).toContain('rel="alternate" hreflang="en"')
     expect(html).toContain('rel="alternate" hreflang="x-default"')
+    const nav = html.match(/<nav class="site-page-nav"[\s\S]*?<\/nav>/)?.[0] ?? ''
+    expect(nav).toContain('data-lang-switch="zh"')
+  })
+
+  it.each(ALL_ZH_PAGES)('%s 使用单层页脚：左侧图标与群岛中英文名，右侧依次为联系邮箱、服务条款、隐私政策', (file) => {
+    const html = readSiteFile(file)
     const footer = html.match(/<footer class="site-footer"[\s\S]*?<\/footer>/)?.[0] ?? ''
-    expect(footer).toContain('data-lang-switch="zh"')
+    expect(footer).toBeTruthy()
+    expect(footer).not.toContain('footer-top')
+    expect(footer).not.toContain('footer-meta')
+    expect(footer).not.toContain('footer-legal')
+    expect(footer).not.toContain('data-lang-switch')
+    expect(footer).toContain('<span>群岛 Archipelago</span>')
+    const anchors = [...footer.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([^<]+)<\/a>/g)].map((m) => ({
+      href: m[1] ?? '',
+      label: (m[2] ?? '').trim(),
+    }))
+    expect(anchors).toEqual([
+      { href: 'mailto:support@qundao.app', label: 'support@qundao.app' },
+      { href: 'terms.html', label: '服务条款' },
+      { href: 'privacy.html', label: '隐私政策' },
+    ])
+  })
+
+  it.each(ALL_EN_PAGES)('%s uses a single-row footer: brand on left, contact email → Terms → Privacy on right', (file) => {
+    const html = readSiteFile(file)
+    const footer = html.match(/<footer class="site-footer"[\s\S]*?<\/footer>/)?.[0] ?? ''
+    expect(footer).toBeTruthy()
+    expect(footer).not.toContain('footer-top')
+    expect(footer).not.toContain('footer-meta')
+    expect(footer).not.toContain('footer-legal')
+    expect(footer).not.toContain('data-lang-switch')
+    expect(footer).toContain('<span>Archipelago</span>')
+    const anchors = [...footer.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([^<]+)<\/a>/g)].map((m) => ({
+      href: m[1] ?? '',
+      label: (m[2] ?? '').trim(),
+    }))
+    expect(anchors).toEqual([
+      { href: 'mailto:support@qundao.app', label: 'support@qundao.app' },
+      { href: 'terms.html', label: 'Terms of Service' },
+      { href: 'privacy.html', label: 'Privacy Policy' },
+    ])
   })
 
   it.each(EN_PAGES)('%s 的 ../assets/ 与 ../invite-hero.webp 资源路径全部真实存在且无裸 assets/ 残留', (file) => {
