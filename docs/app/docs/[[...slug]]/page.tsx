@@ -87,10 +87,23 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   if (!page) notFound();
 
   const isEn = params.slug?.[0] === 'en';
-  const ogImage = isEn ? '/images/og-en.png' : '/images/og-zh.png';
-  const ogAlt = isEn
-    ? 'Archipelago — Open-Source Local AI Agent Team Desktop App'
-    : '群岛 Archipelago — 开源本地 AI Agent 团队桌面客户端';
+  const compareSlug = isEn
+    ? params.slug?.[1] === 'compare'
+      ? params.slug?.[2]
+      : undefined
+    : params.slug?.[0] === 'compare'
+      ? params.slug?.[1]
+      : undefined;
+  const ogImage = compareSlug
+    ? `/images/compare/compare-${compareSlug}-${isEn ? 'en' : 'zh'}.png`
+    : isEn
+      ? '/images/og-en.png'
+      : '/images/og-zh.png';
+  const ogAlt = compareSlug
+    ? page.data.title
+    : isEn
+      ? 'Archipelago — Open-Source Local AI Agent Team Desktop App'
+      : '群岛 Archipelago — 开源本地 AI Agent 团队桌面客户端';
 
   return {
     title: page.data.title,

@@ -1,0 +1,64 @@
+---
+title: 群岛 Archipelago vs Open WebUI：原生桌面多 Agent 工作台 vs 自托管 Web 平台
+description: 深入对比群岛 Archipelago 与 Open WebUI 在部署门槛、本地文件直连、多人协作、定时任务与权限审批上的核心差异，帮你判断该自建 Web 还是用原生桌面端。
+updated: '2026-12-16'
+appliesTo: 'v1.12.0 及以后'
+---
+
+在开源 AI 客户端生态里，**Open WebUI** 几乎是自托管领域的默认选择——它功能极全、社区庞大、对 Ollama 与各类模型后端支持非常成熟。
+
+但很多个人用户装完 Open WebUI 之后都会遇到一个现实问题：**我只是想在自己的 Mac 或 Windows 电脑上让 AI 帮我干点本地的活，真的有必要维护一套 Docker 容器、端口映射和浏览器页面吗？**
+
+这正是 **群岛 Archipelago** 与 **Open WebUI** 最根本的分叉点。
+
+![群岛 Archipelago vs Open WebUI 部署与工作流对照](/images/compare/compare-open-webui-zh.png)
+
+## 核心维度一览表
+
+| 对比维度 | Open WebUI | 群岛 Archipelago |
+| --- | --- | --- |
+| **形态与部署** | Docker / Python 自托管 Web 服务，浏览器访问 | macOS / Windows 原生桌面安装包，零 Docker、零运维 |
+| **目标用户** | 小团队内网共享、极客 HomeLab、多人账号管理 | 个人本机深度使用，一岛一设备（数据不上传同步） |
+| **本地文件与目录操作** | 运行在浏览器/容器沙箱内，访问本机目录需额外挂载映射 | 居民原生绑定本机真实文件夹与独立 Git 工作树，产物直接可见 |
+| **模型与插件生态** | 深度集成 Ollama、OpenAI 兼容接口、Pipelines 与社区函数 | 零配置群岛通道（积分包）+ 自带 DeepSeek API Key 直连 + MCP 技能卡 |
+| **多 Agent 协作机制** | 以单对话聊天与模型路由为主 | 多居民分工、群聊协作、**任务会话**隔离、四列**看板**联动 |
+| **周期性自动执行** | 需借助外部工作流或自定义脚本触发 | 客户端内置分钟级**定时任务**与「自动化」集中管理面板 |
+| **本机命令安全边界** | 取决于容器与插件配置 | 按居民独立的半自动 / 全自动档 + 高危命令实时弹[审批卡](/docs/concepts/permissions) |
+
+## 什么时候 Open WebUI 更适合你
+
+如果你的需求命中下面任意一条，Open WebUI 会是更好的基础设施选择：
+
+1. **需要多人共用一个 AI 入口**：例如给公司小团队、实验室或家人搭一个统一网址，带独立账号、角色权限和集中式知识库。
+2. **重度依赖本地 Ollama / vLLM 私有模型集群**：你有一台 GPU 服务器或 NAS，希望手机、平板、多台电脑都通过浏览器连同一套后端。
+3. **热衷深度二次开发 Pipelines**：习惯折腾 Docker Compose、反向代理和自定义 Python 管道函数。
+
+## 什么时候切到群岛 Archipelago 更顺手
+
+如果你追求的是「**装上就能让 AI 团队在自己电脑里真干活**」，群岛省去了整层服务器与容器心智负担：
+
+### 1. 零配置安装，打开直接拥有一支本地 AI 团队
+
+不用配 Docker、不用管端口冲突。下载安装包登录即可上手（新账号赠送 500 积分开箱体验，也可以在设置里直接切到自己的 DeepSeek API Key 永久免费使用）。
+
+![群岛主工作区：与岛务长 Momo 对话与产出本地文件](/images/main-workspace.png)
+
+### 2. 原生读写本机真实目录，带清晰的半自动审批防线
+
+在 Open WebUI 里，把本地项目文件传给模型通常要先手动上传、再把结果下载回硬盘；在群岛里，每位居民默认对应 `~/群岛/` 下的真实目录，**任务会话**还能直接绑定任意项目文件夹或独立 Git 工作树。
+
+更重要的是，原生本地权限伴随着清晰的安全护栏：一旦居民试图越界写入工作区之外，或执行 `rm -rf`、`git push` 等高危命令，输入栏会直接变成[审批卡](/docs/concepts/permissions)交你拍板，**批准的参数就是最终执行的参数**。
+
+![群岛半自动审批卡与回合改动文件卡示意图](/images/approval-card.png)
+
+### 3. 内置看板与定时任务，告别手工拼工作流
+
+不需要再额外架 n8n 或 crontab 去调度日常例行汇总：群岛自带[看板](/docs/handbook/kanban)和左侧「自动化」管理页，待办拆成**任务会话**、周期巡检交给**定时任务**，全部在一个桌面窗口里闭环。
+
+![群岛左侧「自动化」全岛定时任务集中管理页](/images/automations-view.png)
+
+## 5 分钟上手试试
+
+- 免费下载客户端（macOS / Windows）：**[qundao.app/download](https://qundao.app/download)**
+- 查看完整本地权限与数据边界：**[本地优先与自带 API Key](/docs/guides/local-first-byok-privacy)**
+- 查看客户端开源源码（Apache-2.0）：**[GitHub 仓库](https://github.com/xianglifei/archipelago-app)**

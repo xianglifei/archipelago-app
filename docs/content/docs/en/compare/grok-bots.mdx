@@ -1,0 +1,60 @@
+---
+title: Archipelago vs. Grok Bots — Open-Source Local Team vs. xAI Cloud Bot VMs
+description: "Compare Archipelago and xAI Grok Bots: both embrace multi-agent AI teammates, but Archipelago runs open source (Apache-2.0) on your own desktop with local files and BYOK."
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+**Grok Bots** (launched by xAI in August 2026) and **Archipelago** share the same core insight: real work outgrows a single chat window. Both products model AI as a **team of specialized teammates** that delegate multi-step jobs in parallel and loop you in for final approvals.
+
+Where they diverge is architecture and ownership: **Grok Bots runs closed-source AI teammates inside xAI-hosted cloud virtual machines; Archipelago runs an Apache-2.0 open-source team of AI residents directly on your macOS or Windows computer.**
+
+![Archipelago vs. Grok Bots local control vs. cloud VMs comparison](/images/compare/compare-grok-bots-en.png)
+
+## Side-by-Side Comparison
+
+| Dimension | Grok Bots (xAI) | Archipelago |
+| --- | --- | --- |
+| **Product metaphor** | Always-on cloud AI teammates (prospecting, admin, monitoring bots) | Specialized AI residents living on your personal computer |
+| **Execution environment** | xAI-managed persistent cloud VMs (cloud browser, terminal & filesystem) | Native macOS & Windows desktop operating directly on your real folders & Git repos |
+| **Open source & auditability** | Closed-source hosted platform | **Apache-2.0 open-source** desktop client |
+| **Data ownership** | State, browser sessions & workspaces hosted inside xAI's cloud | **One island = one device**: local SQLite + plain files on disk, zero vendor lock-in |
+| **Workflow & visibility** | Cloud multi-bot delegation across shared workflows | Group chats + context-isolated **Task Threads** + 4-column **Kanban** + **Scheduled Tasks** |
+| **Human-in-the-loop safety** | Approval checkpoints before finalizing external actions | Per-resident Semi-auto / Full-auto modes + real-time [Approval Cards](/docs/en/permissions) |
+| **Pricing** | xAI hosted cloud billing | Zero monthly subscription: free forever with BYOK or optional credit packs |
+
+## When Grok Bots Is the Better Fit
+
+Grok Bots' managed cloud VM architecture is a strong match if:
+
+1. **Your workflows live mostly inside web SaaS and CRMs**: You want bots logging into external CRMs, ticketing queues, or web portals like a human operator—even where no clean API or MCP server exists.
+2. **You require 24/7 uptime while your laptop is shut**: Cloud VMs stay awake continuously regardless of your local machine's power state.
+3. **You are already standardized on xAI's hosted ecosystem**: You prefer managed cloud infrastructure over running anything locally.
+
+## Why Builders Pick Archipelago as an Open Local Alternative
+
+If you love the multi-teammate model of Grok Bots but want **open-source transparency, direct access to your real local files, and zero monthly cloud lock-in**:
+
+### 1. Your Teammates Work Directly on Your Real Local Folders
+
+No uploading proprietary docs, notes, or private Git repositories into a remote virtual machine. Every Archipelago resident works inside a real folder on your computer—and coding **Task Threads** can bind isolated Git worktrees so changes stay cleanly separated until you review and merge.
+
+![Archipelago multi-resident group chat collaborating on real local outputs](/images/group-chat-en.webp)
+
+### 2. Visual Kanban Board + Minute-Level Local Automations
+
+See every resident's active **Task Threads** move across To Do, In Progress, Review, and Done on the built-in Kanban board—and keep daily digests or weekly folder audits running automatically through the **Automations** view.
+
+![Archipelago 4-column Kanban board connected to live Task Threads](/images/kanban-board.png)
+
+### 3. Auditable Approval Gates & Free-Forever BYOK
+
+In Semi-auto mode, destructive commands (`rm -rf`, `sudo`), `git push`, and out-of-workspace writes always pause behind an [Approval Card](/docs/en/permissions) showing exact arguments. Better yet, every feature is free forever with your own DeepSeek API key—with optional pay-as-you-go credit packs (starting with 500 free credits) whenever you want zero setup.
+
+![Archipelago Semi-auto Approval Card and changed files card](/images/approval-card.png)
+
+## Try Archipelago in 5 Minutes
+
+- Download for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Build your first scheduled local team: **[Building a Scheduled Local AI Team](/docs/en/scheduled-ai-team)**
+- Audit the Apache-2.0 source code: **[GitHub Repository](https://github.com/xianglifei/archipelago-app)**
