@@ -1,0 +1,57 @@
+---
+title: Building a Scheduled Local AI Team
+description: Practical patterns for running recurring research digests, folder indexing, and weekly report drafts using Archipelago residents, Skill Cards, and Scheduled Tasks.
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+The hardest part of recurring knowledge work is rarely complexity—it is remembering to open a window, paste the same instructions, and file the output every morning or Friday afternoon.
+
+In Archipelago, **Scheduled Tasks** are checked every minute by a local scheduler. When a schedule fires, the assigned resident wakes up in its direct chat, runs an unattended turn, writes artifacts into its workspace, and reports the outcome clearly.
+
+![Archipelago Automations dashboard for Scheduled Tasks](/images/automations-view.png)
+
+## Three Mechanics Worth Knowing First
+
+1. **No stale notification floods**: One-off **Scheduled Tasks** have a 10-minute catch-up window; recurring schedules simply skip a missed run if your laptop was asleep or offline instead of dumping hours-old alerts later.
+2. **Clear guardrails on quotas and steps**: Each resident supports up to 10 active **Scheduled Tasks**, and each turn can run up to 100 tool steps (if a complex job hits the cap, replying "continue" resumes seamlessly).
+3. **Workspace-scoped autonomy**: In Semi-auto mode, writing inside a resident's own Role Workspace proceeds smoothly without interrupting you, while dangerous commands or writes outside the workspace still pause for an [Approval Card](/docs/en/permissions).
+
+## Three Ready-to-Use Workflows
+
+### 1. Weekday Morning Research Brief (9:00 AM)
+
+Ideal for tracking product releases, industry updates, or competitor changes.
+
+- **Setup**: Create a dedicated "Research Analyst" resident with its default Role Workspace. Run the format once in direct chat, then ask the resident to save that workflow as a reusable Skill Card.
+- **Schedule prompt**:
+
+> Every weekday at 9:00 AM, search the web for notable releases or discussions from the past 24 hours about local AI agent desktop tools. Pick the top 5 items, write a structured Markdown brief to `briefs/YYYY-MM-DD.md` in your workspace, and send me a summary under 150 words.
+
+### 2. Weekly Folder Audit & Index (Read-Only Safe)
+
+Ideal for taming Downloads, research PDFs, or project notes without risking accidental deletions.
+
+- **Setup**: Point a "Librarian" resident's Role Workspace to the specific folder you want indexed (avoid pointing directly at your entire home directory).
+- **Schedule prompt**:
+
+> Every Friday at 5:30 PM, scan PDF and Markdown files added this week inside your workspace root, write a categorized summary to `weekly-index.md`, and suggest cleaner filenames. Report only—do not delete or move any original files.
+
+### 3. Automated Weekly Status Draft
+
+If you track active projects via Kanban and **Task Threads**, let your Steward or Docs Assistant draft your Friday recap automatically.
+
+- **Schedule prompt**:
+
+> Every Friday at 4:00 PM, inspect files modified in `output/` over the past 7 days and draft a weekly recap under `weekly/YYYY-WW.md` grouped into Shipped, In Progress, and Next Week, then share the highlights here.
+
+## Central Management & Cost Control
+
+- Open the **Automations** view in the left rail to see every resident's **Scheduled Tasks** in one place—filter by resident, edit instructions, reassign owners, pause/resume schedules, click **Run Now** to test, or inspect the last 10 runs.
+- **Keep recurring costs predictable**: Specify explicit caps in your schedule instructions (e.g., "at most 3 web searches, summary under 200 words"). For high-frequency daily schedules, you can switch to your own DeepSeek API key at any time in **Settings → Credits & Plans**.
+
+## Next Steps
+
+- Download Archipelago for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Get your first team running in 5 minutes: **[Quick Start](/docs/en/quick-start)**
+- Review permissions before enabling unattended runs: **[Permissions & Approvals](/docs/en/permissions)**

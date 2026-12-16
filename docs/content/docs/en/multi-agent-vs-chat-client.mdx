@@ -1,0 +1,55 @@
+---
+title: Multi-Agent Team vs. Single-Chat AI Clients
+description: An objective comparison between Archipelago (an open-source local multi-agent desktop app) and single-chat multi-model clients like Cherry Studio or Chatbox.
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+If you are looking for an open-source AI desktop client for macOS or Windows, you will mostly run into two very different categories of software:
+
+- **Single-chat multi-model clients** (such as Cherry Studio, Chatbox, or Jan): focused on a clean chat interface where you can switch between dozens of model providers, organize prompt templates, and ask quick questions.
+- **Multi-agent desktop workspaces** (**Archipelago**): organized as a local team of AI residents living on your computer—each with a distinct role, persistent memory, reusable Skill Cards, real local workspace directories, a shared Kanban board, and **Scheduled Tasks**.
+
+Neither category replaces the other outright; they are built for different workflows. Here is how to decide which one fits your day-to-day work.
+
+## Side-by-Side Comparison
+
+| Dimension | Single-Chat Multi-Model Clients | Archipelago (Multi-Agent Desktop App) |
+| --- | --- | --- |
+| **Core metaphor** | A chat toolbox for Q&A and writing | A persistent local team of specialized AI teammates |
+| **Local execution** | Primarily text generation and light plugins | Reads/writes real folders, runs terminal commands, searches the web, collaborates across agents |
+| **Context organization** | Flat chat history threads | Direct chat memory + isolated **Task Threads** + Kanban cards linked to live execution |
+| **Unattended automation** | Usually requires manual prompting | Built-in **Scheduled Tasks** managed centrally in the **Automations** view |
+| **Safety boundaries** | Global toggles or manual copy-paste | Per-resident Semi-auto / Full-auto modes + Approval Cards + Git worktree isolation |
+| **License & pricing** | Commonly BYOK | Apache-2.0 open-source client; free forever with your own DeepSeek API key, or pay-as-you-go credit packs |
+
+## When a Single-Chat Client Is the Better Fit
+
+Choose a traditional single-chat client if your main goals are:
+
+1. **Comparing many model providers side by side**: switching between Claude, GPT, Gemini, and local Ollama on the exact same question.
+2. **Pure text Q&A, brainstorming, or translation**: you do not need AI to touch local folders, run commands, or produce structured files on disk.
+3. **One-off conversations**: you close the thread once you have an answer and rarely need cross-day role memory or recurring schedules.
+
+## When Archipelago Shines
+
+Single-chat windows start to break down once you treat AI as an ongoing team rather than a search box: threads grow noisy, unrelated tasks pollute the same context, and you end up copy-pasting files back and forth every day.
+
+Archipelago is designed specifically for four workflows:
+
+1. **Role specialization without re-pasting prompts**: Create dedicated residents (e.g., Steward, Copywriter, Research Analyst, Dev Partner), each with their own personality, persistent memory, Skill Cards, and real directory on disk.
+2. **Clean parallel execution via Task Threads & Kanban**: Spin up an isolated **Task Thread** per assignment (or track work on the Kanban board), each starting with a clean context and optionally bound to a specific project directory.
+3. **Safe, auditable local actions**: Let residents inspect files, draft Markdown reports, or edit code while keeping hard guardrails—Semi-auto [Approval Cards](/docs/en/permissions) intercept `rm -rf`, `git push`, and out-of-workspace writes, and **Task Threads** can bind isolated Git worktrees.
+4. **Recurring work on a clock**: Hand daily digests, folder audits, or weekly wrap-ups to **Scheduled Tasks** and monitor every trigger from the **Automations** dashboard.
+
+<Callout type="tip" title="They work well together">
+Many users keep a lightweight multi-model chat app for quick ad-hoc queries while using Archipelago as their dedicated local workspace for file-heavy projects, multi-step assignments, and scheduled runs.
+</Callout>
+
+## Try Archipelago in 5 Minutes
+
+Archipelago is Apache-2.0 open source and free forever with your own DeepSeek API key (new accounts also receive 500 starter credits for zero-setup testing):
+
+- Download for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Follow the 5-minute walkthrough: **[Quick Start Guide](/docs/en/quick-start)**
+- Compare BYOK vs. credit packs: **[Pricing, Credits & BYOK](/docs/en/credits)**

@@ -86,15 +86,29 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   const page = source.getPage(params.slug);
   if (!page) notFound();
 
+  const isEn = params.slug?.[0] === 'en';
+  const ogImage = isEn ? '/images/og-en.png' : '/images/og-zh.png';
+  const ogAlt = isEn
+    ? 'Archipelago — Open-Source Local AI Agent Team Desktop App'
+    : '群岛 Archipelago — 开源本地 AI Agent 团队桌面客户端';
+
   return {
     title: page.data.title,
     description: page.data.description,
     alternates: { canonical: page.url },
     openGraph: {
       type: 'article',
+      locale: isEn ? 'en_US' : 'zh_CN',
       url: page.url,
       title: page.data.title,
       description: page.data.description,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: ogAlt }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: page.data.title,
+      description: page.data.description,
+      images: [ogImage],
     },
   };
 }

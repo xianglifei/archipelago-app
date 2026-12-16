@@ -1,4 +1,12 @@
 {
   "title": "English",
-  "pages": ["index", "quick-start", "credits", "permissions"]
+  "pages": [
+    "index",
+    "quick-start",
+    "credits",
+    "permissions",
+    "multi-agent-vs-chat-client",
+    "scheduled-ai-team",
+    "local-first-byok-privacy"
+  ]
 }
