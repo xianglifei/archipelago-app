@@ -1,0 +1,64 @@
+---
+title: Archipelago vs. Open WebUI — Native Multi-Agent Desktop vs. Self-Hosted Web UI
+description: Compare Archipelago and Open WebUI across Docker deployment vs. native desktop install, direct local folder access, Git worktrees, Scheduled Tasks, and local safety gates.
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+**Open WebUI** is one of the most popular open-source self-hosted AI interfaces in the world—especially if you run Ollama, vLLM, or a shared internal chat portal on your own server.
+
+Yet many solo builders and knowledge workers hit the same realization after setting it up: **if I only want an AI team helping with real files on my own Mac or Windows laptop, do I really want to maintain Docker containers, port bindings, and a browser tab?**
+
+That exact trade-off separates **Archipelago** from **Open WebUI**.
+
+![Archipelago vs. Open WebUI deployment and workflow comparison](/images/compare/compare-open-webui-en.png)
+
+## Side-by-Side Comparison
+
+| Dimension | Open WebUI | Archipelago |
+| --- | --- | --- |
+| **Form factor & setup** | Self-hosted Docker / Python web server accessed via browser | Native macOS & Windows installer—zero Docker, zero server ops |
+| **Ideal audience** | Multi-user internal teams, homelabs, shared server deployments | Individual local power users ("one island = one account × one device") |
+| **Local files & Git repos** | Browser/container sandbox; local disk access requires volume mounts | Native read/write inside real local folders & isolated Git worktrees |
+| **Model & plugin ecosystem** | Deep Ollama, OpenAI-compatible routing, Pipelines & community functions | Zero-setup managed credit relay or direct DeepSeek BYOK + MCP skill cards |
+| **Multi-agent workflow** | Primarily single-thread chat & model routing | Persistent AI residents, group chats, isolated **Task Threads**, 4-column Kanban |
+| **Scheduled automation** | Relies on external workflow engines or custom scripts | Built-in minute-level **Scheduled Tasks** & central **Automations** dashboard |
+| **Local command guardrails** | Depends on container/plugin setup | Per-resident Semi-auto / Full-auto modes + [Approval Cards](/docs/en/permissions) |
+
+## When Open WebUI Is the Better Fit
+
+Choose Open WebUI if any of these are core requirements:
+
+1. **You need a shared multi-user web portal**: Hosting one URL for your team, lab, or family with user accounts, RBAC permissions, and shared knowledge bases.
+2. **You run a dedicated GPU box or homelab**: Accessing Ollama or vLLM backends across laptops, tablets, and phones over your local network.
+3. **You enjoy building custom server-side Pipelines**: Extending a web server with custom Python filters and functions.
+
+## When Archipelago Fits Better
+
+If your goal is to install an app in two minutes and immediately put an AI team to work on your actual desktop files:
+
+### 1. Zero-Ops Native Desktop Experience
+
+Download the macOS or Windows installer and sign in—no Docker daemon, no reverse proxy, no container upgrades. New accounts include 500 starter credits to test immediately, or you can switch straight to your own DeepSeek API key for free-forever direct calls.
+
+![Archipelago English main workspace with Steward Momo](/images/main-workspace-en.webp)
+
+### 2. Direct Local Folder & Git Worktree Execution Behind Approval Cards
+
+Instead of manually uploading files into a browser tab and downloading outputs back to disk, Archipelago residents live inside real folders on your machine (`~/群岛/` or any directory you pick), and coding **Task Threads** can bind isolated Git worktrees.
+
+When a resident tries to run a risky command (`rm -rf`, `sudo`, `git push`) or write outside its workspace, the composer switches into an [Approval Card](/docs/en/permissions) displaying the exact parameters before anything runs.
+
+![Archipelago Semi-auto Approval Card and changed files summary](/images/approval-card.png)
+
+### 3. Built-In Scheduled Tasks Without External Cron Glue
+
+Skip wiring up n8n or external cron scripts for daily summaries or weekly folder audits—Archipelago ships with a native **Automations** dashboard to create, pause, test-run, and audit every resident's **Scheduled Tasks** in one window.
+
+![Archipelago Automations view for managing Scheduled Tasks](/images/automations-view.png)
+
+## Get Started in 5 Minutes
+
+- Download for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Read about our local-first boundaries: **[Local-First & BYOK Privacy](/docs/en/local-first-byok-privacy)**
+- Inspect the Apache-2.0 source code: **[GitHub Repository](https://github.com/xianglifei/archipelago-app)**

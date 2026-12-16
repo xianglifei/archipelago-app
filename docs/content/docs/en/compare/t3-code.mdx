@@ -1,0 +1,65 @@
+---
+title: Archipelago vs. T3 Code — Full-Workflow AI Team vs. Coding CLI Control Plane
+description: "Objective comparison between Archipelago and T3 Code (pingdotgg/t3code): coding-only CLI orchestration (BYOS) vs. an all-around local multi-agent desktop team with Kanban and Scheduled Tasks."
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+**T3 Code** (`pingdotgg/t3code`) has become a favorite among developers looking for an open-source desktop control plane over CLI coding agents like Claude Code, OpenAI Codex, Cursor, and OpenCode—complete with automatic Git worktrees, unified diff viewers, and one-click GitHub PRs.
+
+Because both **Archipelago** and **T3 Code** are open-source Electron desktop apps featuring multi-agent execution and Git worktree isolation, developers frequently compare them. The real distinction is scope: **do you want a dedicated control surface strictly for coding CLIs, or a complete local AI team covering coding, research, writing, Kanban tracking, and scheduled runs?**
+
+![Archipelago vs. T3 Code scope and workflow comparison](/images/compare/compare-t3-code-en.png)
+
+## Side-by-Side Comparison
+
+| Dimension | T3 Code (`pingdotgg/t3code`) | Archipelago |
+| --- | --- | --- |
+| **Primary focus** | Unified control plane for CLI coding agents | Full-workflow local multi-agent desktop team |
+| **Billing / model setup** | **BYOS**: orchestrates coding CLIs you already subscribe to (Claude Code, Codex, etc.) | **BYOK** (free forever with DeepSeek API key) or zero-setup credit packs (500 starter credits) |
+| **Code repo tooling** | Deep: multi-CLI coding orchestration, unified diff viewer, PR creation, mobile companion | Isolated Git worktree binding per **Task Thread**, changed-files summary, Approval Cards |
+| **Non-coding workflows** | Out of scope | First-class: research, copywriting, media QA, Kanban board, group collaboration |
+| **Agent persistence** | Per-thread coding sessions | Named residents with personas, persistent memory, Owner Profile, and reusable Skill Cards |
+| **Scheduled automation** | Manual coding task dispatch | Built-in minute-level **Scheduled Tasks** & central **Automations** view |
+
+## When T3 Code Is the Better Fit
+
+T3 Code is purpose-built if you match this profile:
+
+1. **You already pay for multiple CLI coding subscriptions**: You live inside Claude Code, Codex CLI, or OpenCode all day and want a sleek native GUI for diffs, follow-up queues, and GitHub PRs.
+2. **90% of your AI usage is inside Git repositories**: You do not need AI teammates handling competitor briefs, weekly recaps, marketing copy, or scheduled monitoring.
+3. **Mobile remote monitoring of coding runs**: T3 Code offers desktop, web, and mobile companion surfaces tailored to watching active coding threads.
+
+## When Archipelago Fits Better
+
+Even for solo developers and indie builders, shipping a product involves far more than editing code—you also research competitors, write release notes, organize docs, triage user feedback, and run daily checks.
+
+Archipelago brings the entire day-to-day workflow onto one local island:
+
+### 1. Code Alongside Research, Copywriting & Ops on One Shared Board
+
+Bind a coding **Task Thread** to an isolated Git worktree for your Dev Partner while your Research Analyst compiles pricing notes and your Copywriter drafts launch copy—all tracked side by side on a 4-column Kanban board and coordinated in group chat.
+
+![Archipelago group chat showing specialized residents collaborating](/images/group-chat-en.webp)
+
+![Archipelago Kanban board tracking coding worktrees alongside research and writing cards](/images/kanban-board.png)
+
+### 2. No Prerequisites to Buy Multiple CLI Subscriptions
+
+T3 Code requires existing third-party CLI agent installations and subscriptions. Archipelago works right out of the box with 500 free starter credits, or runs free forever when connected directly to your own DeepSeek API key—with zero recurring monthly plan.
+
+### 3. Approval Cards + Reusable Skill Cards (`SKILL.md` / MCP) + Schedules
+
+Codify repeatable playbooks as Skill Cards, connect external services via MCP, protect every risky terminal action behind Semi-auto [Approval Cards](/docs/en/permissions), and put daily or weekly checks on autopilot via **Scheduled Tasks**.
+
+![Archipelago Semi-auto Approval Card for safe local execution](/images/approval-card.png)
+
+<Callout type="tip" title="A strong combo for indie builders">
+Use T3 Code or your favorite coding CLI for deep multi-file refactors, and use Archipelago as the home base for your broader AI team—research, docs, Kanban tracking, lightweight repo tasks, and daily **Scheduled Tasks**.
+</Callout>
+
+## Try Archipelago in 5 Minutes
+
+- Download for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Explore scheduled multi-agent patterns: **[Building a Scheduled Local AI Team](/docs/en/scheduled-ai-team)**
+- Inspect the Apache-2.0 source code: **[GitHub Repository](https://github.com/xianglifei/archipelago-app)**

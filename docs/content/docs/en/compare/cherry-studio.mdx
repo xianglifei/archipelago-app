@@ -1,0 +1,60 @@
+---
+title: Archipelago vs. Cherry Studio — Multi-Agent Team vs. Multi-Model Chat Client
+description: An objective comparison of Archipelago and Cherry Studio across model switching, local file execution, Kanban & Task Threads, Scheduled Tasks, and human-in-the-loop approvals.
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+If you are evaluating open-source, local-first AI desktop apps for macOS or Windows, **Cherry Studio** and **Archipelago** often show up on the same shortlist.
+
+Both are free to get started with Bring-Your-Own-Key (BYOK) support and keep your data on your machine, yet they are built around **two fundamentally different workflows**: Cherry Studio is a fast, Swiss-army-knife desktop client for switching across hundreds of models, while Archipelago turns your computer into a local workspace staffed by a persistent team of specialized AI residents.
+
+![Archipelago vs. Cherry Studio architecture overview](/images/compare/compare-cherry-studio-en.png)
+
+## Side-by-Side Comparison
+
+| Dimension | Cherry Studio | Archipelago |
+| --- | --- | --- |
+| **Core metaphor** | Multi-model chat window + prompt assistants + local RAG | A persistent team of specialized AI residents (direct chat, group chat, Kanban, Post) |
+| **Model breadth** | Connects 300+ providers and local Ollama for side-by-side comparison | Zero-setup managed credit relay or direct local BYOK with your DeepSeek API key |
+| **Parallel work** | Manual chat thread list | Direct chats + context-isolated **Task Threads** + 4-column **Kanban** board |
+| **Local disk & terminal ops** | Primarily text Q&A, translation, and document RAG | Real local Role Workspaces, file read/write, terminal commands, and isolated Git worktrees |
+| **Scheduled automation** | Not a primary focus | Built-in minute-level **Scheduled Tasks** managed in the **Automations** dashboard |
+| **Safety boundaries** | Global tool toggles | Per-resident Semi-auto / Full-auto modes + real-time [Approval Cards](/docs/en/permissions) |
+| **License & pricing** | Free desktop client, BYOK | Apache-2.0 open-source client; free forever with BYOK or optional pay-as-you-go credit packs |
+
+## When Cherry Studio Is the Better Fit
+
+Cherry Studio is lighter and faster if your day-to-day usage revolves around:
+
+1. **Comparing many LLM providers side by side**: Testing Claude, GPT, Gemini, and local Ollama on the exact same prompt is where Cherry Studio shines.
+2. **Text-first Q&A and local RAG**: You primarily want quick answers, translations, or searching personal notes without letting AI edit folders or run shell commands.
+3. **Ad-hoc, single-turn conversations**: You close the thread once you have your answer and do not need multi-day role memory, Kanban progress tracking, or cron schedules.
+
+## When Archipelago Pulls Ahead
+
+Once you move from "asking AI quick questions" to "delegating real ongoing work on your computer," Archipelago's multi-agent workspace removes the friction of flat chat windows:
+
+### 1. Real Workspaces & Multi-Resident Collaboration
+
+Instead of pasting the same role instructions into a fresh thread every morning, Archipelago lets you create dedicated residents (Steward, Copywriter, Research Analyst, Dev Partner)—each with persistent memory, reusable Skill Cards, and a real local folder. Bring multiple residents into a group chat whenever a deliverable takes more than one specialty.
+
+![Archipelago English workspace: collaborating with Steward Momo on local Markdown outputs](/images/main-workspace-en.webp)
+
+![Archipelago group chat: multiple AI residents collaborating on frame-by-frame review](/images/group-chat-en.webp)
+
+### 2. Kanban Cards Wired to Isolated Task Threads & Scheduled Tasks
+
+Track active deliverables on the 4-column Kanban board—clicking Execute spawns a clean, context-isolated **Task Thread** so parallel projects never pollute one another. For repeating routines like morning research briefs or Friday folder indexes, register a **Scheduled Task** and manage every trigger from the **Automations** view.
+
+![Archipelago Kanban board linked to isolated Task Threads and Git worktrees](/images/kanban-board.png)
+
+<Callout type="tip" title="They pair nicely together">
+Many users keep Cherry Studio around for quick multi-model comparisons while relying on Archipelago as their daily local workspace for file-heavy projects, team delegation, and scheduled runs.
+</Callout>
+
+## Try Archipelago in 5 Minutes
+
+- Download for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Follow the 5-minute setup guide: **[Quick Start](/docs/en/quick-start)**
+- Review BYOK & credit pack details: **[Pricing, Credits & BYOK](/docs/en/credits)**

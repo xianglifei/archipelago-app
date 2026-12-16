@@ -1,0 +1,62 @@
+---
+title: Archipelago vs. Meta Muse — Open-Source Local AI Team vs. Cloud Secure VM
+description: Looking for an open-source, local-first alternative to Meta Muse? Compare Archipelago and Meta Muse across privacy, local filesystem access, pricing, and multi-agent teamwork.
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+**Meta Muse** brought personal autonomous AI agents into the mainstream by giving users a cloud-hosted Secure Virtual Machine capable of executing multi-step tasks across web apps and pausing for human approval before sensitive actions.
+
+As more builders and professionals test cloud agents, a clear divide has emerged: **do you want your ongoing workflows, files, and memory living inside a closed-source Big Tech cloud VM, or running openly on your own computer?**
+
+If you are looking for an **open-source, local-first, subscription-free alternative to Meta Muse**, here is how Archipelago compares.
+
+![Archipelago vs. Meta Muse privacy and architecture comparison](/images/compare/compare-meta-muse-en.png)
+
+## Side-by-Side Comparison
+
+| Dimension | Meta Muse | Archipelago |
+| --- | --- | --- |
+| **Execution environment** | Meta-hosted persistent cloud Secure VM (remote Linux + browser) | Your own macOS or Windows computer, natively accessing local disk |
+| **Open source & auditability** | Closed-source commercial product | **Apache-2.0 open-source** desktop client—fully auditable on GitHub |
+| **Data & privacy model** | Task context & environment hosted on Meta's cloud infrastructure | **One island = one device**: chats, memory, skills & files never sync to cloud servers |
+| **Local projects & Git repos** | Isolated in a remote VM; cannot natively edit your local disk or Git repos | Native Role Workspaces + isolated Git worktree binding per **Task Thread** |
+| **Pricing & availability** | Freemium + monthly subscription tiers (Power / Maximum); regional rollout limits | **No monthly subscription**: free forever with BYOK, or pay-as-you-go credits worldwide |
+| **Mobile & consumer errands** | Strong: native iOS/Android/WhatsApp integration for bookings, calendars & consumer apps | Focused on deep desktop knowledge work, local files, Kanban & scheduled routines |
+| **Human-in-the-loop safety** | Pauses for approval before emails, purchases, or subscriptions | Semi-auto [Approval Cards](/docs/en/permissions) intercept risky shell commands, `git push`, and out-of-workspace writes |
+
+## When Meta Muse Is the Better Fit
+
+A managed cloud Secure VM has genuine strengths for consumer and mobile-first workflows:
+
+1. **Phone & WhatsApp-first personal errands**: If you live in a supported region and mainly want an assistant on your phone to book trips, coordinate calendars, or manage consumer web subscriptions.
+2. **24/7 cloud browser runs while your laptop is closed**: Because the VM stays online in Meta's data center, background web errands do not depend on your laptop staying awake.
+3. **Zero interest in local files or open-source auditability**: You prefer deep integration inside Meta's consumer ecosystem over local data ownership.
+
+## Why Builders Choose Archipelago as a Local Alternative
+
+When your work involves **private documents, client research, local scripts, or Git repositories**—and you want transparent open-source software without monthly lock-in—Archipelago keeps everything in your hands:
+
+### 1. Apache-2.0 Open Source With Strict Local-First Boundaries
+
+Every line of the Archipelago desktop client is open source under Apache-2.0. Direct chats, **Task Threads**, resident memories, and Skill Cards live in a local SQLite database and standard folders on your machine—never synced to our servers. With BYOK enabled, requests travel directly from your computer to DeepSeek's API.
+
+![Archipelago Approval Card intercepting sensitive local commands before execution](/images/approval-card.png)
+
+### 2. A Team of Specialized Residents, Not Just One Generalist Agent
+
+Rather than squeezing every job into a single assistant persona, Archipelago lets you build a full team of residents—Steward, Research Analyst, Copywriter, Dev Partner—each with their own Role Workspace, memory, and reusable Skill Cards, collaborating across group chats and a shared Kanban board.
+
+![Archipelago English main workspace with multi-resident sidebar and local Markdown output](/images/main-workspace-en.webp)
+
+### 3. Predictable Cost Without Monthly Tiers
+
+No "Power" or "Maximum" monthly subscriptions. Every Archipelago feature—Kanban, **Scheduled Tasks**, Git worktrees, MCP skills—is free forever when you supply your own API key, or available via optional no-auto-renew credit packs.
+
+![Archipelago Automations dashboard managing local Scheduled Tasks](/images/automations-view.png)
+
+## Try Archipelago in 5 Minutes
+
+- Download for macOS & Windows: **[qundao.app/en/download](https://qundao.app/en/download)**
+- Read the full privacy & BYOK breakdown: **[Local-First & BYOK Privacy](/docs/en/local-first-byok-privacy)**
+- Audit the client source code: **[GitHub Repository](https://github.com/xianglifei/archipelago-app)**
