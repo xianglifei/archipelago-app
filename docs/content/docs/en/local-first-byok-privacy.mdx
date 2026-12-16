@@ -1,0 +1,49 @@
+---
+title: Local-First Architecture & BYOK Privacy
+description: How Archipelago keeps chats, workspaces, and your DeepSeek API key on your machine—plus the three-layer local safety model protecting your files and Git repositories.
+updated: '2026-12-16'
+appliesTo: 'v1.12.0+'
+---
+
+Before giving any AI agent access to local folders or a terminal, two practical questions come first:
+
+1. **Where do my conversations, files, and API keys live—and what ever leaves my machine?**
+2. **If an agent makes a mistake, what stops it from deleting files or pushing unintended changes to a remote repo?**
+
+The Archipelago desktop client is **100% open source under Apache-2.0** ([GitHub repository](https://github.com/xianglifei/archipelago-app)), so every boundary described below can be verified directly in source code.
+
+## What Stays Strictly on Your Computer
+
+Archipelago follows a strict **"one island = one account × one device"** local-first design:
+
+- **Chats, memory, and skills stay local**: Direct messages, **Task Threads**, resident personas, your Owner Profile, Kanban cards, and Skill Cards live in a local SQLite database and plain directories on disk. They are **never synced to Archipelago cloud servers**.
+- **Real directories, zero lock-in**: Every resident works inside a real folder on your machine (defaulting to `~/群岛/` or any directory you pick). You can inspect, edit, or back up outputs directly in Finder, File Explorer, or your editor.
+- **BYOK keys never leave your device**: When you switch to your own DeepSeek API key, the key is stored locally on your machine and requests go directly from your computer to DeepSeek's API—never through Archipelago servers.
+
+## BYOK vs. Managed Credit Packs
+
+Archipelago has no monthly subscription and locks zero features behind paid tiers:
+
+| Aspect | Bring Your Own DeepSeek Key (BYOK) | Archipelago Credit Packs |
+| --- | --- | --- |
+| **Client cost** | Free forever (you pay DeepSeek directly for usage) | Pay-as-you-go packs, no auto-renewal (500 starter credits included) |
+| **Model request path** | Your device → DeepSeek API directly | Your device → Archipelago relay → model provider |
+| **Setup effort** | Paste your DeepSeek API key in Settings | Zero setup—works immediately after sign-in |
+| **Local files & history** | Stored locally only, never synced | Stored locally only, never synced |
+| **Best for** | Users with an API key, privacy-strict teams, heavy **Scheduled Tasks** | Fast onboarding without managing external API billing |
+
+Switch freely between the two modes anytime in **Settings → Credits & Plans** (see [Pricing, Credits & BYOK](/docs/en/credits)).
+
+## Three Local Guardrails Against Runaway Agents
+
+1. **Workspace scoping**: Each resident can write freely only inside its assigned Role Workspace or **Task Workspace**. Any write outside that directory is automatically intercepted.
+2. **Semi-auto Approval Cards (on by default)**: Destructive commands (`rm -rf`, `sudo`), remote-mutating actions (`git push`), out-of-workspace writes, and external skill calls replace the composer with an [Approval Card](/docs/en/permissions) explaining the exact action in plain language. The parameters shown on the card are the exact parameters executed.
+3. **Git worktree isolation for coding Task Threads**: Bind a **Task Thread** to an isolated Git worktree so a resident works on a dedicated branch and directory without touching your active checkout—review and merge only when you are satisfied.
+
+![Archipelago Approval Card and changed files summary](/images/approval-card.png)
+
+## Verify & Get Started
+
+- Audit the client source code (Apache-2.0): **[github.com/xianglifei/archipelago-app](https://github.com/xianglifei/archipelago-app)**
+- Read the full permission & privacy details: **[Permissions & Approvals](/docs/en/permissions)** · **[Privacy Policy](https://qundao.app/en/privacy)**
+- Download Archipelago (macOS / Windows): **[qundao.app/en/download](https://qundao.app/en/download)**

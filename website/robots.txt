@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /i/
+
+Sitemap: https://qundao.app/sitemap.xml

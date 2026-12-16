@@ -26,7 +26,12 @@ const COPY = {
     heroTitle: '邀请函',
     tagline: '与各有所长的 AI 伙伴一起工作',
     siteHref: 'https://qundao.app',
-    dlHref: 'https://qundao.app/download.html',
+    dlHref: 'https://qundao.app/download',
+    ogLocale: 'zh_CN',
+    ogImage: 'https://qundao.app/assets/og-zh.png',
+    ogTitleValid: (island, owner) => `${island} · 岛主 ${owner} 邀请你加入群岛`,
+    ogDescValid: '点击领取 6 位邀请码，与各有所长的 AI 伙伴一起工作。',
+    ogDescDefault: '群岛 Archipelago：与各有所长的 AI 伙伴一起工作。',
     switchLabel: '简体中文',
     switchAria: '切换语言',
     hostText: (island, owner) => `${esc(island)}<i>·</i>岛主 ${esc(owner)}`,
@@ -53,7 +58,12 @@ const COPY = {
     heroTitle: '邀請函',
     tagline: '與各有所長的 AI 夥伴一起工作',
     siteHref: 'https://qundao.app/zh-tw/',
-    dlHref: 'https://qundao.app/zh-tw/download.html',
+    dlHref: 'https://qundao.app/zh-tw/download',
+    ogLocale: 'zh_TW',
+    ogImage: 'https://qundao.app/assets/og-zh.png',
+    ogTitleValid: (island, owner) => `${island} · 島主 ${owner} 邀請你加入群島`,
+    ogDescValid: '點擊領取 6 位邀請碼，與各有所長的 AI 夥伴一起工作。',
+    ogDescDefault: '群島 Archipelago：與各有所長的 AI 夥伴一起工作。',
     switchLabel: '繁體中文',
     switchAria: '切換語言',
     hostText: (island, owner) => `${esc(island)}<i>·</i>島主 ${esc(owner)}`,
@@ -80,7 +90,12 @@ const COPY = {
     heroTitle: 'Invitation',
     tagline: 'Work alongside AI teammates who know their craft',
     siteHref: 'https://qundao.app/en/',
-    dlHref: 'https://qundao.app/en/download.html',
+    dlHref: 'https://qundao.app/en/download',
+    ogLocale: 'en_US',
+    ogImage: 'https://qundao.app/assets/og-en.png',
+    ogTitleValid: (island, owner) => `${island} · ${owner} invites you to Archipelago`,
+    ogDescValid: 'Open to copy your 6-character invite code and work alongside AI teammates.',
+    ogDescDefault: 'Archipelago: work alongside AI teammates who know their craft.',
     switchLabel: 'English',
     switchAria: 'Switch language',
     hostText: (island, owner) => `${esc(island)}<i>·</i>${esc(owner)}`,
@@ -107,7 +122,12 @@ const COPY = {
     heroTitle: 'ご招待',
     tagline: 'それぞれの得意を持つ AI チームメイトと一緒に働く',
     siteHref: 'https://qundao.app/ja/',
-    dlHref: 'https://qundao.app/ja/download.html',
+    dlHref: 'https://qundao.app/ja/download',
+    ogLocale: 'ja_JP',
+    ogImage: 'https://qundao.app/assets/og-en.png',
+    ogTitleValid: (island, owner) => `${island} · ${owner} さんから Archipelago への招待状`,
+    ogDescValid: '6 桁の招待コードを受け取って、AI チームメイトと一緒に働きましょう。',
+    ogDescDefault: 'Archipelago：それぞれの得意を持つ AI チームメイトと一緒に働く。',
     switchLabel: '日本語',
     switchAria: '言語を切り替え',
     hostText: (island, owner) => `${esc(island)}<i>·</i>${esc(owner)}`,
@@ -134,7 +154,12 @@ const COPY = {
     heroTitle: '초대장',
     tagline: '각자의 강점을 지닌 AI 팀원들과 함께 일하세요',
     siteHref: 'https://qundao.app/ko/',
-    dlHref: 'https://qundao.app/ko/download.html',
+    dlHref: 'https://qundao.app/ko/download',
+    ogLocale: 'ko_KR',
+    ogImage: 'https://qundao.app/assets/og-en.png',
+    ogTitleValid: (island, owner) => `${island} · ${owner} 님이 Archipelago로 초대했습니다`,
+    ogDescValid: '6자리 초대 코드를 복사하고 각자의 강점을 지닌 AI 팀원들과 함께 일하세요.',
+    ogDescDefault: 'Archipelago: 각자의 강점을 지닌 AI 팀원들과 함께 일하세요.',
     switchLabel: '한국어',
     switchAria: '언어 전환',
     hostText: (island, owner) => `${esc(island)}<i>·</i>${esc(owner)}`,
@@ -270,16 +295,32 @@ function buildLangMenuHtml(lang, className) {
   return `<details class="lang-picker ${className}"><summary aria-label="${c.switchAria}">${c.switchLabel} ▾</summary><div class="lang-menu">${items}</div></details>`
 }
 
-function shell({ lang, state, hostLine, bodyHtml }) {
+function shell({ lang, state, hostLine, bodyHtml, ogTitle, ogDesc }) {
   const c = COPY[lang] || COPY.zh
   const compact = c.compact
+  const shareTitle = esc(ogTitle || c.title)
+  const shareDesc = esc(ogDesc || c.ogDescDefault)
   return `<!doctype html>
 <html lang="${c.htmlLang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${c.title}</title>
+<title>${shareTitle}</title>
+<meta name="description" content="${shareDesc}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(c.brand.replace(/\s+/g, ''))}">
+<meta property="og:title" content="${shareTitle}">
+<meta property="og:description" content="${shareDesc}">
+<meta property="og:image" content="${c.ogImage}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="${c.ogLocale}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${shareTitle}">
+<meta name="twitter:description" content="${shareDesc}">
+<meta name="twitter:image" content="${c.ogImage}">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
 <style>
   * { box-sizing:border-box; margin:0; }
   body { background:#F7F5EE; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","PingFang TC","Hiragino Sans","Apple SD Gothic Neo","Microsoft YaHei","Microsoft JhengHei","Malgun Gothic",sans-serif; }
@@ -445,7 +486,14 @@ function renderValid(invite, lang) {
   });
 })();
 </script>`
-  return shell({ lang, state: 'valid', hostLine, bodyHtml: body })
+  return shell({
+    lang,
+    state: 'valid',
+    hostLine,
+    bodyHtml: body,
+    ogTitle: c.ogTitleValid(invite.islandName, invite.ownerName),
+    ogDesc: c.ogDescValid,
+  })
 }
 
 function renderUnreachable(lang) {

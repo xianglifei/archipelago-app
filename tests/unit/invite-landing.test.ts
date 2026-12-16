@@ -76,7 +76,7 @@ describe('invite-landing Worker 五态与中英双语', () => {
     expect(html).toContain('<html lang="en">')
     expect(html).toContain('invites you to join Archipelago')
     expect(html).toContain('Copy Invite Code')
-    expect(html).toContain('https://qundao.app/en/download.html')
+    expect(html).toContain('https://qundao.app/en/download')
     expect(html).toContain('?lang=zh')
   })
 
@@ -145,21 +145,21 @@ describe('invite-landing Worker 五态与中英双语', () => {
     ).text()
     expect(twHtml).toContain('<html lang="zh-TW">')
     expect(twHtml).toContain('複製邀請碼')
-    expect(twHtml).toContain('https://qundao.app/zh-tw/download.html')
+    expect(twHtml).toContain('https://qundao.app/zh-tw/download')
 
     const jaHtml = await (
       await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'ja-JP,ja;q=0.9,en;q=0.8' } }))
     ).text()
     expect(jaHtml).toContain('<html lang="ja">')
     expect(jaHtml).toContain('招待コードをコピー')
-    expect(jaHtml).toContain('https://qundao.app/ja/download.html')
+    expect(jaHtml).toContain('https://qundao.app/ja/download')
 
     const koHtml = await (
       await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'ko-KR,ko;q=0.9,en;q=0.8' } }))
     ).text()
     expect(koHtml).toContain('<html lang="ko">')
     expect(koHtml).toContain('초대 코드 복사')
-    expect(koHtml).toContain('https://qundao.app/ko/download.html')
+    expect(koHtml).toContain('https://qundao.app/ko/download')
   })
 
   it('?lang=zh-tw / ja / ko 寫入對應 qd_lang Cookie 並提供五語切換選單', async () => {
@@ -173,5 +173,20 @@ describe('invite-landing Worker 五态与中英双语', () => {
     expect(htmlJa).toContain('English')
     expect(htmlJa).toContain('日本語')
     expect(htmlJa).toContain('한국어')
+  })
+
+  it('有效邀请页输出 noindex 与含岛名/岛主的动态 OG 社交卡片', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
+    const zhHtml = await (await landing.fetch(new Request('https://qundao.app/i/ABC234'))).text()
+    expect(zhHtml).toContain('<meta name="robots" content="noindex">')
+    expect(zhHtml).toContain('property="og:title" content="海岸岛 · 岛主 阿青 邀请你加入群岛"')
+    expect(zhHtml).toContain('property="og:image" content="https://qundao.app/assets/og-zh.png"')
+    expect(zhHtml).toContain('name="twitter:card" content="summary_large_image"')
+
+    const enHtml = await (
+      await landing.fetch(new Request('https://qundao.app/i/ABC234', { headers: { 'accept-language': 'en-US' } }))
+    ).text()
+    expect(enHtml).toContain('property="og:title" content="海岸岛 · 阿青 invites you to Archipelago"')
+    expect(enHtml).toContain('property="og:image" content="https://qundao.app/assets/og-en.png"')
   })
 })

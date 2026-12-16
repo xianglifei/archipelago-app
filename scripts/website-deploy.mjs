@@ -97,6 +97,7 @@ const macVersion = verMatch[1]
 const macStatusLabel = `v${macVersion} · Apple Silicon`
 const anchorRe = /(<a class="download-action" href=")[^"]+(" aria-describedby="mac-status">)/
 const statusRe = /(<p id="mac-status" class="availability">)[^<]*(<\/p>)/
+const ldVersionRe = /("softwareVersion":")[^"]+(")/
 const LOCALE_DIRS = ['zh-tw', 'en', 'ja', 'ko']
 const dlTargets = ['download.html', ...LOCALE_DIRS.map((d) => `${d}/download.html`)]
 
@@ -119,9 +120,12 @@ for (const relPath of dlTargets) {
     if (!html.includes(dmgUrl)) fail(`--no-write 但 website/${relPath} 当前 href 不是目标直链 ${dmgUrl}`)
     if (!html.includes(macStatusLabel)) fail(`--no-write 但 website/${relPath} Mac 状态行不是「${macStatusLabel}」`)
   } else {
-    const next = html
+    let next = html
       .replace(anchorRe, `$1${dmgUrl}$2`)
       .replace(statusRe, `$1${macStatusLabel}$2`)
+    if (ldVersionRe.test(next)) {
+      next = next.replace(ldVersionRe, `$1${macVersion}$2`)
+    }
     if (next !== html) {
       fs.writeFileSync(dlPath, next)
       console.log(`✓ 下载按钮 href 与状态行版本号已更新并写回 website/${relPath}(记得随收尾提交)`)
@@ -131,12 +135,12 @@ for (const relPath of dlTargets) {
   }
 }
 
-// ---- 4. 组装部署目录(五语六页 + _headers + assets/ 外置图 + 落地页插画;README/wrangler.jsonc 不部署;
-//      whatsnew-archive.html 档案页刻意不上线——「更多版本历史」入口隐藏期,线上不可达) ----
+// ---- 4. 组装部署目录(五语六页 + _headers + robots.txt + sitemap.xml + assets/ 外置图 + 落地页插画;
+//      README/wrangler.jsonc 不部署;whatsnew-archive.html 档案页刻意不上线——「更多版本历史」入口隐藏期,线上不可达) ----
 const SITE_PAGES = ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html']
 fs.rmSync(stageDir, { recursive: true, force: true })
 fs.mkdirSync(stageDir)
-for (const name of [...SITE_PAGES, '_headers', 'invite-hero.webp']) {
+for (const name of [...SITE_PAGES, '_headers', 'robots.txt', 'sitemap.xml', 'invite-hero.webp']) {
   fs.copyFileSync(path.join(siteDir, name), path.join(stageDir, name))
 }
 for (const dir of LOCALE_DIRS) {
@@ -163,18 +167,27 @@ const SLUGS = ['', 'pricing', 'download', 'whatsnew', 'terms', 'privacy']
 const pages = [
   ...SLUGS.map((s) => `https://qundao.app/${s}`),
   ...LOCALE_DIRS.flatMap((d) => SLUGS.map((s) => `https://qundao.app/${d}/${s}`)),
-  'https://www.qundao.app/',
+  'https://qundao.app/robots.txt',
+  'https://qundao.app/sitemap.xml',
+  'https://qundao.app/assets/og-zh.png',
+  'https://qundao.app/assets/og-en.png',
 ]
+const wwwUrl = 'https://www.qundao.app/'
 const siblings = ['https://sea.qundao.app/', 'https://api.qundao.app/', 'https://usage.qundao.app/']
 function pageOk(u) {
   return codeAny(u) === '200'
+}
+function wwwOk(u) {
+  // www 既可同内容 200,也可配置 CF Redirect Rule 301/308 收口到 apex
+  const c = codeAny(u)
+  return c === '200' || c === '301' || c === '308'
 }
 function siblingOk(u) {
   const c = codeAny(u)
   return c !== '000' && !c.startsWith('5')
 }
 for (let attempt = 1; attempt <= 3; attempt++) {
-  const badPages = pages.filter((u) => !pageOk(u))
+  const badPages = [...pages.filter((u) => !pageOk(u)), ...(wwwOk(wwwUrl) ? [] : [wwwUrl])]
   const badSib = siblings.filter((u) => !siblingOk(u))
   console.log(`· 探活:${badPages.length + badSib.length === 0 ? '全通' : '未全通'}(attempt ${attempt}/3,新域名证书就绪可能需几分钟)`)
   if (badPages.length + badSib.length === 0) break

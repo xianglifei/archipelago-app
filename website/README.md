@@ -1,12 +1,12 @@
 # 群岛 Archipelago · 官网
 
 设计师交接版（2026-11-02）静态官网 + 工程侧图片压缩，**已部署上线 Cloudflare Workers static assets**：
-- 线上地址：https://qundao.app （www.qundao.app 同内容；下载页 canonical 为 `/download`，`/download.html` 307 过去）
-- 部署配置：`wrangler.jsonc`（assets-only 无脚本，双 Custom Domain）；手动部署/改文案后重部：`npm run website:deploy`
+- 线上地址：https://qundao.app （www.qundao.app 建议通过 Cloudflare Redirect Rule 301 收口到 apex；全站 30 页 canonical 与 sitemap.xml 统一采用无 `.html` 规范路径，如 `/download`）
+- 部署配置：`wrangler.jsonc`（Workers static assets + 邀请落地页 Worker，双 Custom Domain）；手动部署/改文案后重部：`npm run website:deploy`；批量刷新 SEO 标签与 sitemap：`node scripts/website-seo-sync.mjs`
 - **发版自动联动**：`npm run release`（stable 频道）上传完成后自动更新下载页 Mac 按钮 → 最新 DMG 直链并重新部署（失败拦下发版，应急 `--website-skip`）
 
 三页 HTML + 外置图片（2026-11-05 起从设计师单文件形态拆分）：CSS/JS 仍内嵌在页面里、无第三方字体或服务；
-图片在 `assets/` 目录（内容寻址命名，sha256 前 16 位，跨页同图自动合并），favicon 刻意保留内嵌。
+图片在 `assets/` 目录（内容寻址命名，sha256 前 16 位，跨页同图自动合并；另含固定名称的 `favicon.png`、`og-zh.png`、`og-en.png` 供全站图标与社交卡片复用，并在 `_headers` 单独配置短于 immutable 的 1 天缓存）。
 页面 CSP 为 `img-src 'self' data:`（`connect-src 'none'` 等其余不变）。拆分动机：4.3MB 单 HTML 是渲染
 阻塞资源，直连网络实测 60s 传不完（无代理大陆用户首页基本打不开），gzip 对 base64 高熵数据无效；
 拆后 index 191KB（gzip 传输约 72KB）、图片走 immutable 长缓存跨页复用。
@@ -25,8 +25,10 @@ website/
 ├── en/             # 英文官网六页(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
 ├── ja/             # 日本語官網六頁(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
 ├── ko/             # 한국어 官網六頁(index/pricing/download/whatsnew/terms/privacy.html,复用 ../assets/* 与 ../invite-hero.webp)
-├── invite-landing.js # 邀请落地页 Worker(/i/<code>,支持简/繁/英/日/韩五语自动识别与手动切换)
-├── assets/         # 外置图片(44 个,sha256 前 16 位命名;scripts/website-extract-assets.mjs 维护)
+├── invite-landing.js # 邀请落地页 Worker(/i/<code>,支持简/繁/英/日/韩五语自动识别与手动切换,带 noindex 与动态 OG 卡片)
+├── robots.txt      # 爬虫规则(Disallow /i/ + Sitemap 声明;由 scripts/website-seo-sync.mjs 生成)
+├── sitemap.xml     # 五语 30 页多语言互指站点地图(由 scripts/website-seo-sync.mjs 生成)
+├── assets/         # 外置图片(内容寻址 WebP/PNG + favicon.png + 1200×630 og-zh.png/og-en.png)
 ├── _headers        # 安全头 + 五语 HTML 短缓存(max-age=300) + /assets/* 一年 immutable 长缓存
 ├── wrangler.jsonc  # 部署配置(Workers assets + 邀请落地页 worker,qundao.app + www 双域名)
 └── README.md
