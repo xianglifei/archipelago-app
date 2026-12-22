@@ -20,7 +20,7 @@
 <meta property="og:title" content="新功能與更新日誌 · 群島 Archipelago">
 <meta property="og:description" content="查看群島 Archipelago 桌面用戶端最新版本的全部新功能、體驗優化與發佈紀錄，持續追蹤多 Agent 協作、技能卡、看板與排程任務演進。">
 <meta property="og:url" content="https://qundao.app/zh-tw/whatsnew">
-<meta property="og:image" content="https://qundao.app/assets/og-zh.png">
+<meta property="og:image" content="https://qundao.app/assets/og-zh-tw.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="群島 Archipelago — 開源本機 AI Agent 團隊桌面用戶端">
@@ -32,7 +32,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="新功能與更新日誌 · 群島 Archipelago">
 <meta name="twitter:description" content="查看群島 Archipelago 桌面用戶端最新版本的全部新功能、體驗優化與發佈紀錄，持續追蹤多 Agent 協作、技能卡、看板與排程任務演進。">
-<meta name="twitter:image" content="https://qundao.app/assets/og-zh.png">
+<meta name="twitter:image" content="https://qundao.app/assets/og-zh-tw.png">
 <meta name="twitter:image:alt" content="群島 Archipelago — 開源本機 AI Agent 團隊桌面用戶端">
 <!-- seo:end -->
 <link rel="icon" type="image/png" href="/assets/favicon.png">
@@ -40,11 +40,11 @@
 (function () {
   var CURRENT = 'zh-tw';
   var TARGETS = {
-    'zh': '/whatsnew.html',
-    'zh-tw': '/zh-tw/whatsnew.html',
-    'en': '/en/whatsnew.html',
-    'ja': '/ja/whatsnew.html',
-    'ko': '/ko/whatsnew.html'
+    'zh': '/whatsnew',
+    'zh-tw': '/zh-tw/whatsnew',
+    'en': '/en/whatsnew',
+    'ja': '/ja/whatsnew',
+    'ko': '/ko/whatsnew'
   };
   var KEY = 'qundao-lang';
   var COOKIE = 'qd_lang';
@@ -660,29 +660,29 @@ main.wrap {
   <input type="checkbox" id="nav-toggle" class="nav-toggle-input" aria-hidden="true">
   <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
   <header class="site-header">
-    <a class="brand" href="index.html" aria-label="群島，返回首頁">
+    <a class="brand" href="/zh-tw/" aria-label="群島，返回首頁">
       <img class="brand-icon" src="../assets/9487356e64c5720c.png" width="32" height="32" alt="" decoding="sync" loading="eager">
       <span class="brand-word">群島</span>
     </a>
     <nav class="site-page-nav" aria-label="頁面導覽">
       <div class="nav-menu" id="site-nav-menu">
-        <a class="page-home" href="index.html">首頁</a>
-        <a href="whatsnew.html" aria-current="page">新功能</a>
-        <a href="pricing.html">定價</a>
+        <a class="page-home" href="/zh-tw/">首頁</a>
+        <a href="/zh-tw/whatsnew" aria-current="page">新功能</a>
+        <a href="/zh-tw/pricing">定價</a>
         <a href="https://docs.qundao.app/docs" target="_blank" rel="noopener noreferrer">文件</a>
         <a href="https://github.com/xianglifei/archipelago-app" target="_blank" rel="noopener noreferrer">開源倉庫</a>
       </div>
       <details class="lang-picker">
         <summary class="lang-switch" aria-label="切換語言"><svg class="lang-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>繁體中文</span><svg class="lang-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg></summary>
         <div class="lang-dropdown" role="menu">
-          <a href="/whatsnew.html" data-lang-switch="zh" lang="zh-CN" hreflang="zh-CN" role="menuitem">简体中文</a>
-          <a href="/zh-tw/whatsnew.html" data-lang-switch="zh-tw" lang="zh-TW" hreflang="zh-TW" role="menuitem" aria-current="true">繁體中文</a>
-          <a href="/en/whatsnew.html" data-lang-switch="en" lang="en" hreflang="en" role="menuitem">English</a>
-          <a href="/ja/whatsnew.html" data-lang-switch="ja" lang="ja" hreflang="ja" role="menuitem">日本語</a>
-          <a href="/ko/whatsnew.html" data-lang-switch="ko" lang="ko" hreflang="ko" role="menuitem">한국어</a>
+          <a href="/whatsnew" data-lang-switch="zh" lang="zh-CN" hreflang="zh-CN" role="menuitem">简体中文</a>
+          <a href="/zh-tw/whatsnew" data-lang-switch="zh-tw" lang="zh-TW" hreflang="zh-TW" role="menuitem" aria-current="true">繁體中文</a>
+          <a href="/en/whatsnew" data-lang-switch="en" lang="en" hreflang="en" role="menuitem">English</a>
+          <a href="/ja/whatsnew" data-lang-switch="ja" lang="ja" hreflang="ja" role="menuitem">日本語</a>
+          <a href="/ko/whatsnew" data-lang-switch="ko" lang="ko" hreflang="ko" role="menuitem">한국어</a>
         </div>
       </details>
-      <a class="nav-cta" href="download.html">下載</a>
+      <a class="nav-cta" href="/zh-tw/download">下載</a>
       <label for="nav-toggle" class="nav-toggle" aria-label="展開或收合導覽選單">
         <span class="nav-toggle-icon" aria-hidden="true"></span>
       </label>
@@ -696,7 +696,7 @@ main.wrap {
     <aside class="latest-card" aria-label="目前最新版本">
       <div class="lv"><span>目前最新</span>v1.12.0</div>
       <div class="ld">2026-12-10 發布 · 開通用戶端積分包線上購買與協定喚回，升級 Artifacts 2.0 雙向元素批註協作與技能中心一鍵引導安裝。</div>
-      <a class="go" href="download.html">前往下載 <span aria-hidden="true">→</span></a>
+      <a class="go" href="/zh-tw/download">前往下載 <span aria-hidden="true">→</span></a>
     </aside>
     <ol class="releases" id="releases"><li class="release latest"><div class="rel-card"><div class="rel-head"><h2>v1.12.0</h2><span class="rel-date">2026-12-11</span><span class="rel-chip chip-latest">最新</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M3 13h18"/></svg>Mac</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>Windows</span></div><ul class="notes"><li><span class="badge b-new">新增</span><p>用戶端介面語言支援五語——簡體中文 / 繁體中文 / English / 日本語 / 한국어:設定頁下拉即時切換,全新安裝依系統語言自動匹配,既有用戶升級保持簡體中文</p></li><li><span class="badge b-opt">升級</span><p>看板與任務會話雙向連動——對話頁「新建任務」發出首條訊息自動在看板落卡「進行中」,居民 open_task 統一新建看板待辦卡(支援跨居民指派與立即啟動);標題雙向同步、已完成卡片追問自動重開、側欄「結束任務」自動標記完成</p></li><li><span class="badge b-fix">修復</span><p>Artifacts 獨立預覽窗在正式安裝包中批註點選、錯誤擷取與 HTML 內嵌指令碼被安全策略誤攔的問題</p></li></ul></div></li><li class="release"><div class="rel-card"><div class="rel-head"><h2>v1.11.0</h2><span class="rel-date">2026-12-10</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M3 13h18"/></svg>Mac</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>Windows</span></div><ul class="notes"><li><span class="badge b-new">新增</span><p>線上購買積分包——「設定 → 方案與積分」支援輕享／常用／重度三檔積分包線上購買，付款完成後自動喚起用戶端並重新整理餘額，同時保留兌換碼儲值管道</p></li><li><span class="badge b-opt">升級</span><p>Artifacts 2.0 雙向互動協作——獨立預覽視窗支援在 HTML 與 SVG 頁面中直接點選元素做批註、一鍵發回原居民修改並自動熱重新整理，以及執行期錯誤一鍵讓居民修復</p></li><li><span class="badge b-opt">升級</span><p>技能中心精選推薦安裝後支援選擇居民並一鍵啟動環境準備，頂欄新增手動重新整理目錄按鈕</p></li></ul></div></li><li class="release"><div class="rel-card"><div class="rel-head"><h2>v1.10.0</h2><span class="rel-date">2026-12-07</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M3 13h18"/></svg>Mac</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>Windows</span></div><ul class="notes"><li><span class="badge b-new">新增</span><p>Artifacts 獨立預覽視窗——居民寫完 HTML 互動頁、SVG 圖形或 Mermaid 圖表後會在對話底部呈現成品卡片，點開即可在獨立視窗即時預覽、切換原始碼與桌面／手機視口、縮放或匯出 PNG／SVG；對話程式碼區塊右上角也支援一鍵預覽</p></li><li><span class="badge b-new">新增</span><p>長程對話記憶與歷史檢索全面升級——居民回憶過往單聊、任務會話、已加入群聊、階段摘要與歷史圖片內容更準確，支援按時間區段回溯、關鍵字定位與展開原訊息全文，新偏好立即可用無整理空窗期</p></li><li><span class="badge b-fix">修復</span><p>私訊回覆喚醒重試在極少數情況下偶發卡住的問題</p></li></ul></div></li><li class="release"><div class="rel-card"><div class="rel-head"><h2>v1.9.0</h2><span class="rel-date">2026-12-02</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M3 13h18"/></svg>Mac</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>Windows</span></div><ul class="notes"><li><span class="badge b-new">新增</span><p>全島「自動化」管理頁——左側導覽新增「自動化」，雙欄卡片彙總所有居民的定時任務：按居民篩選、表單建立／編輯、啟停開關、立即執行一次、徹底刪除，詳情頁檢視執行指令與最近 10 次觸發紀錄</p></li><li><span class="badge b-new">新增</span><p>對話訊息時間戳記——單聊、任務會話與群聊的訊息氣泡下方新增輕量時刻，滑鼠懸停檢視完整日期時間；跨日或間隔較長時自動插入置中時間分隔線</p></li><li><span class="badge b-new">新增</span><p>居民檔案「角色提示詞」——檢視與編輯居民的角色設定，下次對話生效；支援快速鍵儲存與失焦自動儲存</p></li><li><span class="badge b-opt">優化</span><p>居民檔案「性格」改為單行下拉選單，展開檢視每項完整說明；「工作區資料夾」更名為「角色工作區」，任務會話新增「任務工作區」區塊，路徑智慧縮寫、懸停看完整路徑</p></li><li><span class="badge b-fix">修復</span><p>任務頂欄工作區膠囊圖示重複與超長路徑未顯示省略號的問題</p></li></ul></div></li><li class="release"><div class="rel-card"><div class="rel-head"><h2>v1.8.0</h2><span class="rel-date">2026-12-01</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M3 13h18"/></svg>Mac</span><span class="rel-chip plat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>Windows</span></div><ul class="notes"><li><span class="badge b-new">新增</span><p>全新介面「浮島工坊」——霧面漸層畫布上，側欄、訊息區、看板、郵局、技能中心與設定各自成一座獨立的圓角浮島；側欄新增「全部／對話／任務」三段篩選，訊息區改為底部懸浮的毛玻璃輸入島</p></li><li><span class="badge b-new">新增</span><p>看板——把要辦的事寫成卡片、指派居民一鍵執行，每張卡自動開啟一個獨立任務會話；待辦／進行中／待審閱／已完成四欄由居民真實工作驅動流轉</p></li><li><span class="badge b-new">新增</span><p>夜間記憶整理——每天夜裡自動梳理一遍記憶：合併重複、改寫過期表述、剔除失效條目；可在「設定 → 偏好」中關閉</p></li><li><span class="badge b-opt">優化</span><p>郵局改為雙欄——左側依島主聚合的來信列表（每位島主一枚專屬郵票頭像），右側為往來信件流，底部常駐懸浮輸入島</p></li><li><span class="badge b-opt">優化</span><p>居民檔案改版——權限檔位改為分段控制項，暱稱／崗位／路徑改為失焦或按 Enter 自動儲存，不再需要點「儲存」；記憶入口統一歸至「設定 → 記憶」</p></li><li><span class="badge b-opt">優化</span><p>上下文快取更穩——記憶更新、外部服務短暫斷線、切換權限檔都不再中斷對話快取，同一會話越聊越快</p></li><li><span class="badge b-opt">優化</span><p>審核拒絕的邊界更清楚——居民被拒絕後會改走不碰紅線的思路，不再原樣重試，也不會換個工具或寫法去達到同一效果</p></li><li><span class="badge b-fix">修復</span><p>居民檔案問號浮窗在窄面板裡溢出被裁切、看板列表檢視表頭線與動作按鈕未對齊的問題</p></li></ul></div></li></ol>
     <!-- 「更多版本歷史」入口（2026-11-04 Felix 拍板：暫時隱藏不給使用者看，檔案頁不上線；
@@ -717,8 +717,8 @@ main.wrap {
     </div>
     <div class="footer-links">
       <span class="footer-contact">聯絡我們：<a href="mailto:support@qundao.app">support@qundao.app</a></span>
-      <a href="terms.html">服務條款</a>
-      <a href="privacy.html">隱私權政策</a>
+      <a href="/zh-tw/terms">服務條款</a>
+      <a href="/zh-tw/privacy">隱私權政策</a>
     </div>
   </footer>
 </div>

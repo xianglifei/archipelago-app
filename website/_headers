@@ -1,6 +1,9 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 /
   Cache-Control: public, max-age=300
 /pricing
@@ -116,7 +119,16 @@
 /assets/og-zh.png
   ! Cache-Control
   Cache-Control: public, max-age=86400
+/assets/og-zh-tw.png
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 /assets/og-en.png
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+/assets/og-ja.png
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+/assets/og-ko.png
   ! Cache-Control
   Cache-Control: public, max-age=86400
 /assets/favicon.png
@@ -125,4 +137,7 @@
 /robots.txt
   Cache-Control: public, max-age=3600
 /sitemap.xml
+  Cache-Control: public, max-age=3600
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600

@@ -20,7 +20,7 @@
 <meta property="og:title" content="定價與積分包 · 群島 Archipelago">
 <meta property="og:description" content="群島 Archipelago 定價方案：核心功能永久免費，支援自備 DeepSeek API Key 本機直連；也可按需購買群島積分包，無月費訂閱，零設定開箱即用。">
 <meta property="og:url" content="https://qundao.app/zh-tw/pricing">
-<meta property="og:image" content="https://qundao.app/assets/og-zh.png">
+<meta property="og:image" content="https://qundao.app/assets/og-zh-tw.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="群島 Archipelago — 開源本機 AI Agent 團隊桌面用戶端">
@@ -32,7 +32,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="定價與積分包 · 群島 Archipelago">
 <meta name="twitter:description" content="群島 Archipelago 定價方案：核心功能永久免費，支援自備 DeepSeek API Key 本機直連；也可按需購買群島積分包，無月費訂閱，零設定開箱即用。">
-<meta name="twitter:image" content="https://qundao.app/assets/og-zh.png">
+<meta name="twitter:image" content="https://qundao.app/assets/og-zh-tw.png">
 <meta name="twitter:image:alt" content="群島 Archipelago — 開源本機 AI Agent 團隊桌面用戶端">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-TW","mainEntity":[{"@type":"Question","name":"免費版和積分包，功能上有差別嗎？","acceptedAnswer":{"@type":"Answer","text":"完全沒有差別，所有居民和工作區功能都一樣開放。差別只在你要不要自己準備 API Key：想省心直接買積分包，習慣自備額度就用免費版。"}},{"@type":"Question","name":"填入我自己的 DeepSeek API Key 安全嗎？","acceptedAnswer":{"@type":"Answer","text":"放心，你的 Key 只儲存在你目前這台電腦上，不會上傳給群島，對話也直接發往 DeepSeek 官方。"}},{"@type":"Question","name":"現在積分包怎麼儲值？","acceptedAnswer":{"@type":"Answer","text":"在用戶端「設定 → 方案與積分」選擇檔位即可跳轉安全結帳頁面線上購買，付款完成後自動入帳；也支援輸入兌換碼或活動碼領取積分。"}},{"@type":"Question","name":"積分會過期嗎？換電腦還在嗎？","acceptedAnswer":{"@type":"Answer","text":"註冊送的 500 積分 30 天有效，積分包按對應效期計算，多批積分會自動先用快到期的。積分跟著帳號走，換電腦登入依然在。"}}]}</script>
 <!-- seo:end -->
@@ -41,11 +41,11 @@
 (function () {
   var CURRENT = 'zh-tw';
   var TARGETS = {
-    'zh': '/pricing.html',
-    'zh-tw': '/zh-tw/pricing.html',
-    'en': '/en/pricing.html',
-    'ja': '/ja/pricing.html',
-    'ko': '/ko/pricing.html'
+    'zh': '/pricing',
+    'zh-tw': '/zh-tw/pricing',
+    'en': '/en/pricing',
+    'ja': '/ja/pricing',
+    'ko': '/ko/pricing'
   };
   var KEY = 'qundao-lang';
   var COOKIE = 'qd_lang';
@@ -976,29 +976,29 @@ img { max-width: 100%; }
   <input type="checkbox" id="nav-toggle" class="nav-toggle-input" aria-hidden="true">
   <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
   <header class="site-header">
-    <a class="brand" href="index.html" aria-label="群島，返回首頁">
+    <a class="brand" href="/zh-tw/" aria-label="群島，返回首頁">
       <img class="brand-icon" src="../assets/9487356e64c5720c.png" width="32" height="32" alt="" decoding="sync" loading="eager">
       <span class="brand-word">群島</span>
     </a>
     <nav class="site-page-nav" aria-label="頁面導覽">
       <div class="nav-menu" id="site-nav-menu">
-        <a class="page-home" href="index.html">首頁</a>
-        <a href="whatsnew.html">新功能</a>
-        <a href="pricing.html" aria-current="page">定價</a>
+        <a class="page-home" href="/zh-tw/">首頁</a>
+        <a href="/zh-tw/whatsnew">新功能</a>
+        <a href="/zh-tw/pricing" aria-current="page">定價</a>
         <a href="https://docs.qundao.app/docs" target="_blank" rel="noopener noreferrer">文件</a>
         <a href="https://github.com/xianglifei/archipelago-app" target="_blank" rel="noopener noreferrer">開源倉庫</a>
       </div>
       <details class="lang-picker">
         <summary class="lang-switch" aria-label="切換語言"><svg class="lang-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>繁體中文</span><svg class="lang-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg></summary>
         <div class="lang-dropdown" role="menu">
-          <a href="/pricing.html" data-lang-switch="zh" lang="zh-CN" hreflang="zh-CN" role="menuitem">简体中文</a>
-          <a href="/zh-tw/pricing.html" data-lang-switch="zh-tw" lang="zh-TW" hreflang="zh-TW" role="menuitem" aria-current="true">繁體中文</a>
-          <a href="/en/pricing.html" data-lang-switch="en" lang="en" hreflang="en" role="menuitem">English</a>
-          <a href="/ja/pricing.html" data-lang-switch="ja" lang="ja" hreflang="ja" role="menuitem">日本語</a>
-          <a href="/ko/pricing.html" data-lang-switch="ko" lang="ko" hreflang="ko" role="menuitem">한국어</a>
+          <a href="/pricing" data-lang-switch="zh" lang="zh-CN" hreflang="zh-CN" role="menuitem">简体中文</a>
+          <a href="/zh-tw/pricing" data-lang-switch="zh-tw" lang="zh-TW" hreflang="zh-TW" role="menuitem" aria-current="true">繁體中文</a>
+          <a href="/en/pricing" data-lang-switch="en" lang="en" hreflang="en" role="menuitem">English</a>
+          <a href="/ja/pricing" data-lang-switch="ja" lang="ja" hreflang="ja" role="menuitem">日本語</a>
+          <a href="/ko/pricing" data-lang-switch="ko" lang="ko" hreflang="ko" role="menuitem">한국어</a>
         </div>
       </details>
-      <a class="nav-cta" href="download.html">下載</a>
+      <a class="nav-cta" href="/zh-tw/download">下載</a>
       <label for="nav-toggle" class="nav-toggle" aria-label="展開或收合導覽選單">
         <span class="nav-toggle-icon" aria-hidden="true"></span>
       </label>
@@ -1069,7 +1069,7 @@ img { max-width: 100%; }
       </div>
 
       <div>
-        <a class="cta-outline" href="download.html">免費下載用戶端 <span aria-hidden="true">↓</span></a>
+        <a class="cta-outline" href="/zh-tw/download">免費下載用戶端 <span aria-hidden="true">↓</span></a>
         <p class="cta-note cta-note--mono">macOS · Windows · Apache-2.0 開源</p>
       </div>
     </section>
@@ -1157,9 +1157,9 @@ img { max-width: 100%; }
 
       <div>
         <a id="buy-pack-cta" class="cta-primary" href="archipelago://credits/buy?sku=standard">在群島用戶端購買</a>
-        <p id="buy-pack-fallback" class="cta-note" hidden>未自動開啟用戶端？請先<a href="download.html" style="text-decoration:underline;text-underline-offset:3px;">下載安裝群島</a>，或在用戶端「設定 → 方案與積分」直接購買。</p>
+        <p id="buy-pack-fallback" class="cta-note" hidden>未自動開啟用戶端？請先<a href="/zh-tw/download" style="text-decoration:underline;text-underline-offset:3px;">下載安裝群島</a>，或在用戶端「設定 → 方案與積分」直接購買。</p>
         <p class="cta-note">在用戶端「設定 → 方案與積分」支援線上購買與兌換碼儲值</p>
-        <p class="cta-note">購買即表示同意<a href="terms.html" style="text-decoration:underline;text-underline-offset:3px;">服務條款</a>（含<a href="terms.html#s7" style="text-decoration:underline;text-underline-offset:3px;">退款政策</a>）與<a href="privacy.html" style="text-decoration:underline;text-underline-offset:3px;">隱私權政策</a>，線上付款由 Waffo Pancake 處理。</p>
+        <p class="cta-note">購買即表示同意<a href="/zh-tw/terms" style="text-decoration:underline;text-underline-offset:3px;">服務條款</a>（含<a href="/zh-tw/terms#s7" style="text-decoration:underline;text-underline-offset:3px;">退款政策</a>）與<a href="/zh-tw/privacy" style="text-decoration:underline;text-underline-offset:3px;">隱私權政策</a>，線上付款由 Waffo Pancake 處理。</p>
       </div>
     </section>
   </div>
@@ -1264,8 +1264,8 @@ img { max-width: 100%; }
     </div>
     <div class="footer-links">
       <span class="footer-contact">聯絡我們：<a href="mailto:support@qundao.app">support@qundao.app</a></span>
-      <a href="terms.html">服務條款</a>
-      <a href="privacy.html">隱私權政策</a>
+      <a href="/zh-tw/terms">服務條款</a>
+      <a href="/zh-tw/privacy">隱私權政策</a>
     </div>
   </footer>
 </div>

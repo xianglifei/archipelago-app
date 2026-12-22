@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+// @ts-expect-error scripts/website-beacon-core.mjs 是纯 JS 脚本,无类型声明
+import { injectCfBeacon } from '../../scripts/website-beacon-core.mjs'
 
 const ROOT = join(__dirname, '..', '..')
 const SITE_DIR = join(ROOT, 'website')
@@ -8,10 +10,10 @@ const ORIGIN = 'https://qundao.app'
 
 const LOCALES = [
   { code: 'zh', prefix: '', hreflang: 'zh-CN', ogLocale: 'zh_CN', ogImg: 'assets/og-zh.png' },
-  { code: 'zh-tw', prefix: 'zh-tw/', hreflang: 'zh-TW', ogLocale: 'zh_TW', ogImg: 'assets/og-zh.png' },
+  { code: 'zh-tw', prefix: 'zh-tw/', hreflang: 'zh-TW', ogLocale: 'zh_TW', ogImg: 'assets/og-zh-tw.png' },
   { code: 'en', prefix: 'en/', hreflang: 'en', ogLocale: 'en_US', ogImg: 'assets/og-en.png' },
-  { code: 'ja', prefix: 'ja/', hreflang: 'ja', ogLocale: 'ja_JP', ogImg: 'assets/og-en.png' },
-  { code: 'ko', prefix: 'ko/', hreflang: 'ko', ogLocale: 'ko_KR', ogImg: 'assets/og-en.png' },
+  { code: 'ja', prefix: 'ja/', hreflang: 'ja', ogLocale: 'ja_JP', ogImg: 'assets/og-ja.png' },
+  { code: 'ko', prefix: 'ko/', hreflang: 'ko', ogLocale: 'ko_KR', ogImg: 'assets/og-ko.png' },
 ]
 
 const PAGES = [
@@ -32,13 +34,24 @@ function readSite(rel: string): string {
 }
 
 describe('官网 SEO 静态契约(canonical / OG / JSON-LD / sitemap / robots)', () => {
-  it('共享静态资产 favicon.png、og-zh.png、og-en.png 真实存在且为合法 PNG', () => {
-    for (const rel of ['assets/favicon.png', 'assets/og-zh.png', 'assets/og-en.png']) {
+  it('共享静态资产 favicon.png 与五语 1200×630 OG 图真实存在且为合法 PNG', () => {
+    for (const rel of [
+      'assets/favicon.png',
+      'assets/og-zh.png',
+      'assets/og-zh-tw.png',
+      'assets/og-en.png',
+      'assets/og-ja.png',
+      'assets/og-ko.png',
+    ]) {
       const p = join(SITE_DIR, rel)
       expect(existsSync(p), `missing website/${rel}`).toBe(true)
       const buf = readFileSync(p)
       // PNG magic bytes: 89 50 4E 47
       expect([buf[0], buf[1], buf[2], buf[3]]).toEqual([0x89, 0x50, 0x4e, 0x47])
+      if (rel.startsWith('assets/og-')) {
+        expect(buf.readUInt32BE(16), `${rel} width`).toBe(1200)
+        expect(buf.readUInt32BE(20), `${rel} height`).toBe(630)
+      }
     }
   })
 
@@ -139,5 +152,44 @@ describe('官网 SEO 静态契约(canonical / OG / JSON-LD / sitemap / robots)',
     const deployScript = readFileSync(join(ROOT, 'scripts', 'website-deploy.mjs'), 'utf8')
     expect(deployScript).toContain("'robots.txt'")
     expect(deployScript).toContain("'sitemap.xml'")
+  })
+
+  it('注入 CF Web Analytics beacon 时同步放行 30 页 CSP 的 script-src 与 connect-src 且幂等', () => {
+    for (const locale of LOCALES) {
+      for (const page of PAGES) {
+        const rel = `${locale.prefix}${page.file}`
+        const raw = readSite(rel)
+        const staged = injectCfBeacon(raw) as string
+        expect(staged, rel).toContain('https://static.cloudflareinsights.com/beacon.min.js')
+        const csp = staged.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i)?.[1]
+        expect(csp, `${rel} missing CSP`).toBeTruthy()
+        expect(csp, `${rel} script-src`).toMatch(/script-src[^;]*'unsafe-inline'[^;]*https:\/\/static\.cloudflareinsights\.com/)
+        expect(csp, `${rel} connect-src`).toMatch(/connect-src[^;]*https:\/\/cloudflareinsights\.com/)
+        expect(csp, `${rel} connect-src no none`).not.toMatch(/connect-src[^;]*'none'/)
+        // 幂等校验
+        expect(injectCfBeacon(staged), `${rel} idempotent`).toBe(staged)
+      }
+    }
+  })
+
+  it('website/_headers 补齐防点击劫持与 Permissions-Policy 安全头', () => {
+    const headers = readSite('_headers')
+    expect(headers).toContain('X-Frame-Options: DENY')
+    expect(headers).toContain("Content-Security-Policy: frame-ancestors 'none'")
+    expect(headers).toContain('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()')
+  })
+
+  it('五语首页 head 预加载 coast-bg 与 hero-frame 首屏大图且与正文 src 一致', () => {
+    for (const locale of LOCALES) {
+      const rel = `${locale.prefix}index.html`
+      const html = readSite(rel)
+      const head = html.match(/<head>[\s\S]*?<\/head>/)?.[0] ?? ''
+      const coastSrc = html.match(/<img class="coast-bg" src="([^"]+)"/)?.[1]
+      const heroSrc = html.match(/<div class="hero-frame">\s*<img src="([^"]+)"/)?.[1]
+      expect(coastSrc, `${rel} missing coast-bg`).toBeTruthy()
+      expect(heroSrc, `${rel} missing hero-frame`).toBeTruthy()
+      expect(head, `${rel} preload coast-bg`).toContain(`<link rel="preload" as="image" href="${coastSrc}" fetchpriority="high">`)
+      expect(head, `${rel} preload hero-frame`).toContain(`<link rel="preload" as="image" href="${heroSrc}" fetchpriority="high">`)
+    }
   })
 })

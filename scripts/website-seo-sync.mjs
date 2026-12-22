@@ -32,7 +32,7 @@ const LOCALES = [
     hreflang: 'zh-TW',
     ogLocale: 'zh_TW',
     siteName: '群島 Archipelago',
-    ogImage: `${ORIGIN}/assets/og-zh.png`,
+    ogImage: `${ORIGIN}/assets/og-zh-tw.png`,
     ogImageAlt: '群島 Archipelago — 開源本機 AI Agent 團隊桌面用戶端',
   },
   {
@@ -50,7 +50,7 @@ const LOCALES = [
     hreflang: 'ja',
     ogLocale: 'ja_JP',
     siteName: 'Archipelago',
-    ogImage: `${ORIGIN}/assets/og-en.png`,
+    ogImage: `${ORIGIN}/assets/og-ja.png`,
     ogImageAlt: 'Archipelago — オープンソースのローカル AI エージェントチームアプリ',
   },
   {
@@ -59,7 +59,7 @@ const LOCALES = [
     hreflang: 'ko',
     ogLocale: 'ko_KR',
     siteName: 'Archipelago',
-    ogImage: `${ORIGIN}/assets/og-en.png`,
+    ogImage: `${ORIGIN}/assets/og-ko.png`,
     ogImageAlt: 'Archipelago — 오픈소스 로컬 AI 에이전트 팀 데스크톱 앱',
   },
 ]

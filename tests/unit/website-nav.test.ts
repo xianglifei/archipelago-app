@@ -103,10 +103,14 @@ describe('官网 header 导航:文档入口与五语同构(静态契约)', () =>
       const labels = items.map((i) => i.label)
       expect(labels).toEqual(spec.labels)
 
-      const [, , pricingLabel, docsLabel, githubLabel] = spec.labels
-      expect(items.find((i) => i.label === pricingLabel)?.href).toBe('pricing.html')
+      const [homeLabel, whatsnewLabel, pricingLabel, docsLabel, githubLabel, downloadLabel] = spec.labels
+      const base = spec.prefix ? `/${spec.prefix}` : '/'
+      expect(items.find((i) => i.label === homeLabel)?.href).toBe(base)
+      expect(items.find((i) => i.label === whatsnewLabel)?.href).toBe(`${base}whatsnew`)
+      expect(items.find((i) => i.label === pricingLabel)?.href).toBe(`${base}pricing`)
       expect(items.find((i) => i.label === docsLabel)?.href).toBe(spec.docsUrl)
       expect(items.find((i) => i.label === githubLabel)?.href).toBe('https://github.com/xianglifei/archipelago-app')
+      expect(items.find((i) => i.label === downloadLabel)?.href).toBe(`${base}download`)
 
       for (const extLabel of [docsLabel, githubLabel]) {
         const tag = nav.match(new RegExp(`<a\\b[^>]*>\\s*${extLabel}\\s*<\\/a>`))?.[0] ?? ''
@@ -138,7 +142,8 @@ describe('官网 header 导航:文档入口与五语同构(静态契约)', () =>
     expect(pickerHtml).toContain(`<span>${spec.label}</span>`)
 
     for (const target of ALL_LANG_CODES) {
-      const expectedHref = page === 'index.html' ? (target.prefix ? `${target.prefix}/` : '/') : `${target.prefix}/${page}`
+      const slug = page === 'index.html' ? '' : page.replace(/\.html$/, '')
+      const expectedHref = slug ? `${target.prefix}/${slug}` : (target.prefix ? `${target.prefix}/` : '/')
       expect(pickerHtml).toContain(`href="${expectedHref}"`)
       expect(pickerHtml).toContain(`data-lang-switch="${target.code}"`)
       expect(pickerHtml).toContain(`hreflang="${target.hreflang}"`)
