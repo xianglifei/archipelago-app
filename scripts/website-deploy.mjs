@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { DEFAULT_CF_BEACON_TOKEN, injectCfBeacon } from './website-beacon-core.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteDir = path.join(root, 'website')
@@ -140,7 +141,9 @@ for (const relPath of dlTargets) {
 const SITE_PAGES = ['index.html', 'pricing.html', 'download.html', 'whatsnew.html', 'terms.html', 'privacy.html']
 fs.rmSync(stageDir, { recursive: true, force: true })
 fs.mkdirSync(stageDir)
-for (const name of [...SITE_PAGES, '_headers', 'robots.txt', 'sitemap.xml', 'invite-hero.webp']) {
+// llms.txt(2026-12-21):llmstxt.org 规范的 AI 入口文件——只放稳定锚点(定位/开源/仓库/入口),
+// 易变信息(定价/积分包/对比页)刻意不写;docs 站的 llms.txt 由 fumadocs 自动生成,与本文件互链。
+for (const name of [...SITE_PAGES, '_headers', 'robots.txt', 'sitemap.xml', 'llms.txt', 'invite-hero.webp']) {
   fs.copyFileSync(path.join(siteDir, name), path.join(stageDir, name))
 }
 for (const dir of LOCALE_DIRS) {
@@ -151,6 +154,34 @@ for (const dir of LOCALE_DIRS) {
 }
 // 图片资源目录(2026-11-05 起三页图片外置,scripts/website-extract-assets.mjs 维护)
 fs.cpSync(path.join(siteDir, 'assets'), path.join(stageDir, 'assets'), { recursive: true })
+
+// ---- 4.5 注入 Cloudflare Web Analytics beacon(2026-12-19) ----
+// 背景:账号 Web Analytics 里 qundao.app 是 Automatic setup(zone 级自动),但对 Workers 静态资产站
+// 收不到数据(面板 visits/page views 恒 0,实测)——必须手动装 JS beacon 才有 PV/UV。
+// token 注意:不是面板 URL 里的 siteTag!真 token 在 Web analytics → 站点 Actions → Manage site
+// 页面的 JS Snippet 里(2026-12-19 实测 siteTag 当 token 用会静默丢数据,面板恒 0);
+// 且站点 RUM 模式须选「Enable with JS Snippet installation」(自动注入对 Workers 静态资产站不生效)。
+// 无 cookie、不违隐私承诺(privacy.html 无第三方追踪声明冲突)。
+// 注入在组装环节做:源文件保持干净,只在 .site 产物里出现;只插 </head> 前,幂等可重跑。
+// 同时放开 .site 产物里 <meta http-equiv="Content-Security-Policy"> 的 script-src 与 connect-src
+// (放行 static.cloudflareinsights.com 与 cloudflareinsights.com),避免浏览器拦截 beacon 加载与上报。
+let beaconCount = 0
+for (const f of fs.readdirSync(stageDir, { recursive: true, withFileTypes: true })) {
+  if (!f.isFile() || !f.name.endsWith('.html')) continue
+  const abs = path.join(f.parentPath ?? f.path, f.name)
+  const html = fs.readFileSync(abs, 'utf8')
+  let next
+  try {
+    next = injectCfBeacon(html, DEFAULT_CF_BEACON_TOKEN)
+  } catch (err) {
+    fail(`.website 产物 ${f.parentPath ?? f.path}/${f.name} 注入 beacon 失败: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  if (next !== html) {
+    fs.writeFileSync(abs, next)
+    beaconCount++
+  }
+}
+console.log(`✓ CF Web Analytics beacon 与对应 CSP 放行已注入 ${beaconCount} 个 HTML`)
 
 // ---- 5. 部署 ----
 // 落地页 worker 纯 JS:语法错=落地页整页空白(2026-10-26 usage 事故同类红线),部署前必检
@@ -169,8 +200,12 @@ const pages = [
   ...LOCALE_DIRS.flatMap((d) => SLUGS.map((s) => `https://qundao.app/${d}/${s}`)),
   'https://qundao.app/robots.txt',
   'https://qundao.app/sitemap.xml',
+  'https://qundao.app/llms.txt',
   'https://qundao.app/assets/og-zh.png',
+  'https://qundao.app/assets/og-zh-tw.png',
   'https://qundao.app/assets/og-en.png',
+  'https://qundao.app/assets/og-ja.png',
+  'https://qundao.app/assets/og-ko.png',
 ]
 const wwwUrl = 'https://www.qundao.app/'
 const siblings = ['https://sea.qundao.app/', 'https://api.qundao.app/', 'https://usage.qundao.app/']

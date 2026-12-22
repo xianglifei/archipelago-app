@@ -62,9 +62,40 @@ describe('invite-landing Worker 五态与中英双语', () => {
     expect(html).not.toContain('邀请函已过期')
   })
 
-  it('非 /i/<code> 路径:404 交还 static assets 管线', async () => {
-    const out = await landing.fetch(new Request('https://qundao.app/download'))
+  it('非 /i/<code> 路径:返回 404 品牌 HTML 页并附 noindex 与安全头', async () => {
+    const out = await landing.fetch(new Request('https://qundao.app/not-a-page'))
     expect(out.status).toBe(404)
+    expect(out.headers.get('content-type')).toContain('text/html')
+    expect(out.headers.get('x-robots-tag')).toBe('noindex')
+    expect(out.headers.get('x-frame-options')).toBe('DENY')
+    expect(out.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(out.headers.get('permissions-policy')).toContain('camera=()')
+    const html = await out.text()
+    expect(html).toContain('<html lang="zh-CN">')
+    expect(html).toContain('<meta name="robots" content="noindex">')
+    expect(html).toContain('这座岛暂时没在海图上')
+    expect(html).toContain('https://qundao.app/download')
+  })
+
+  it('非 /i/<code> 路径按路径语种前缀、?lang= 参数与 HEAD 方法正确应答 404', async () => {
+    const enRes = await landing.fetch(
+      new Request('https://qundao.app/en/missing-page', { headers: { 'accept-language': 'zh-CN' } }),
+    )
+    expect(enRes.status).toBe(404)
+    const enHtml = await enRes.text()
+    expect(enHtml).toContain('<html lang="en">')
+    expect(enHtml).toContain('Back to Home')
+    expect(enHtml).toContain('https://qundao.app/en/download')
+
+    const jaRes = await landing.fetch(new Request('https://qundao.app/en/missing-page?lang=ja'))
+    expect(jaRes.status).toBe(404)
+    expect(jaRes.headers.get('set-cookie')).toContain('qd_lang=ja')
+    expect(await jaRes.text()).toContain('<html lang="ja">')
+
+    const headRes = await landing.fetch(new Request('https://qundao.app/missing', { method: 'HEAD' }))
+    expect(headRes.status).toBe(404)
+    expect(headRes.headers.get('x-robots-tag')).toBe('noindex')
+    expect(await headRes.text()).toBe('')
   })
 
   it('Accept-Language 英文优先时渲染英文邀请页', async () => {
@@ -175,9 +206,13 @@ describe('invite-landing Worker 五态与中英双语', () => {
     expect(htmlJa).toContain('한국어')
   })
 
-  it('有效邀请页输出 noindex 与含岛名/岛主的动态 OG 社交卡片', async () => {
+  it('有效邀请页输出 noindex、安全头与含岛名/岛主的动态 OG 社交卡片', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, FOUND_BODY)))
-    const zhHtml = await (await landing.fetch(new Request('https://qundao.app/i/ABC234'))).text()
+    const zhRes = await landing.fetch(new Request('https://qundao.app/i/ABC234'))
+    expect(zhRes.headers.get('x-frame-options')).toBe('DENY')
+    expect(zhRes.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(zhRes.headers.get('permissions-policy')).toContain('camera=()')
+    const zhHtml = await zhRes.text()
     expect(zhHtml).toContain('<meta name="robots" content="noindex">')
     expect(zhHtml).toContain('property="og:title" content="海岸岛 · 岛主 阿青 邀请你加入群岛"')
     expect(zhHtml).toContain('property="og:image" content="https://qundao.app/assets/og-zh.png"')

@@ -2,8 +2,16 @@
 // 其余路径全部走 static assets(官网五语页面,见 wrangler.jsonc assets 配置)。
 // 纯 JS 无构建(与 console/app.js 同纪律:语法错=整页空白,部署链已挂 node --check)。
 // 视觉定稿:手机单列/桌面双栏等高+header,hero 图走 assets(定稿原档在内部设计归档,不入公开仓)。
-// 注:不直绑 D1——本账号「新建 Worker 绑 D1」被 API 10181 拒(存量 worker 不受影响,平台侧数据不一致),
-// 落地页数据改走 sea GET /post/invites/landing(方案 B),同在 CF 边缘,内网互通延迟可忽略。
+// 注:邀请页数据走 sea GET /post/invites/landing(方案 B),同在 CF 边缘,内网互通延迟可忽略。
+//
+// 2026-12-19 新增 /r 跳转计数路由(X 推广测量闭环):外发链接统一用
+//   https://qundao.app/r?utm_source=x&utm_medium=reply&utm_content=<帖子id>[&to=/pricing]
+// 本 worker 记一行到 D1(archipelago-clicks,见 wrangler.jsonc 绑定)后 302 到目标页。
+// 记录失败不拦跳转(营销链路永远优先放行)。D1 绑定的 10181 限制已于 2026-12-19 实测消失
+// (临时 worker 验证后删除),若未来再被拒:删掉 wrangler.jsonc 的 d1_databases 段即可回退,
+// /r 退化为纯跳转,不影响邀请页与静态页。
+
+const R_RE = /^\/r\/?$/
 
 const CODE_RE = /^\/i\/([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6})\/?$/
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -47,6 +55,11 @@ const COPY = {
     expiredTitle: '邀请函已过期',
     expiredDesc: '邀请码有效期 7 天<br>请向岛主索取一张新的邀请函',
     goSite: '去官网看看群岛',
+    notFoundTitle: '404 · 页面未找到 · 群岛 Archipelago',
+    notFoundHeading: '这座岛暂时没在海图上',
+    notFoundDesc: '你访问的链接可能已移动或输入有误，可以从首页重新出发，或直接下载客户端。',
+    notFoundHome: '返回首页',
+    notFoundDownload: '下载客户端',
     compact: false,
   },
   'zh-tw': {
@@ -60,7 +73,7 @@ const COPY = {
     siteHref: 'https://qundao.app/zh-tw/',
     dlHref: 'https://qundao.app/zh-tw/download',
     ogLocale: 'zh_TW',
-    ogImage: 'https://qundao.app/assets/og-zh.png',
+    ogImage: 'https://qundao.app/assets/og-zh-tw.png',
     ogTitleValid: (island, owner) => `${island} · 島主 ${owner} 邀請你加入群島`,
     ogDescValid: '點擊領取 6 位邀請碼，與各有所長的 AI 夥伴一起工作。',
     ogDescDefault: '群島 Archipelago：與各有所長的 AI 夥伴一起工作。',
@@ -79,6 +92,11 @@ const COPY = {
     expiredTitle: '邀請函已過期',
     expiredDesc: '邀請碼有效期限為 7 天<br>請向島主索取新的邀請函',
     goSite: '前往官網了解群島',
+    notFoundTitle: '404 · 找不到頁面 · 群島 Archipelago',
+    notFoundHeading: '這座島暫時不在海圖上',
+    notFoundDesc: '你造訪的連結可能已移動或輸入有誤，可以從首頁重新出發，或直接下載用戶端。',
+    notFoundHome: '返回首頁',
+    notFoundDownload: '下載用戶端',
     compact: false,
   },
   en: {
@@ -111,6 +129,11 @@ const COPY = {
     expiredTitle: 'Invitation Expired',
     expiredDesc: 'Invite codes are valid for 7 days.<br>Ask the island host for a new invitation.',
     goSite: 'Visit Archipelago',
+    notFoundTitle: '404 · Page Not Found · Archipelago',
+    notFoundHeading: 'This island isn’t on our chart',
+    notFoundDesc: 'The link you followed may have moved or been mistyped. Head back home or download Archipelago directly.',
+    notFoundHome: 'Back to Home',
+    notFoundDownload: 'Download App',
     compact: true,
   },
   ja: {
@@ -124,7 +147,7 @@ const COPY = {
     siteHref: 'https://qundao.app/ja/',
     dlHref: 'https://qundao.app/ja/download',
     ogLocale: 'ja_JP',
-    ogImage: 'https://qundao.app/assets/og-en.png',
+    ogImage: 'https://qundao.app/assets/og-ja.png',
     ogTitleValid: (island, owner) => `${island} · ${owner} さんから Archipelago への招待状`,
     ogDescValid: '6 桁の招待コードを受け取って、AI チームメイトと一緒に働きましょう。',
     ogDescDefault: 'Archipelago：それぞれの得意を持つ AI チームメイトと一緒に働く。',
@@ -143,6 +166,11 @@ const COPY = {
     expiredTitle: '招待状の有効期限が切れています',
     expiredDesc: '招待コードの有効期限は 7 日間です。<br>島のオーナーに新しい招待状をリクエストしてください。',
     goSite: '公式サイトを見る',
+    notFoundTitle: '404 · ページが見つかりません · Archipelago',
+    notFoundHeading: 'この島は海図に載っていません',
+    notFoundDesc: 'お探しのページは移動または削除された可能性があります。ホームに戻るか、アプリをダウンロードしてください。',
+    notFoundHome: 'ホームへ戻る',
+    notFoundDownload: 'ダウンロード',
     compact: true,
   },
   ko: {
@@ -156,7 +184,7 @@ const COPY = {
     siteHref: 'https://qundao.app/ko/',
     dlHref: 'https://qundao.app/ko/download',
     ogLocale: 'ko_KR',
-    ogImage: 'https://qundao.app/assets/og-en.png',
+    ogImage: 'https://qundao.app/assets/og-ko.png',
     ogTitleValid: (island, owner) => `${island} · ${owner} 님이 Archipelago로 초대했습니다`,
     ogDescValid: '6자리 초대 코드를 복사하고 각자의 강점을 지닌 AI 팀원들과 함께 일하세요.',
     ogDescDefault: 'Archipelago: 각자의 강점을 지닌 AI 팀원들과 함께 일하세요.',
@@ -175,8 +203,58 @@ const COPY = {
     expiredTitle: '초대장이 만료되었습니다',
     expiredDesc: '초대 코드는 7일간 유효합니다.<br>섬 주인에게 새 초대장을 요청해 주세요.',
     goSite: '공식 웹사이트 방문',
+    notFoundTitle: '404 · 페이지를 찾을 수 없습니다 · Archipelago',
+    notFoundHeading: '이 섬은 해도에 보이지 않습니다',
+    notFoundDesc: '요청하신 주소가 이동되었거나 잘못 입력되었을 수 있습니다. 홈으로 돌아가거나 앱을 바로 다운로드하세요.',
+    notFoundHome: '홈으로 돌아가기',
+    notFoundDownload: '앱 다운로드',
     compact: true,
   },
+}
+
+// /r 跳转计数:值裁剪入库,防长串/脏数据撑库;to 只放行站内安全路径,默认根页
+function clip(v, max = 200) {
+  const s = String(v == null ? '' : v).trim()
+  return s ? s.slice(0, max) : null
+}
+
+function safeTo(raw) {
+  const s = String(raw || '').trim()
+  if (!s || !s.startsWith('/') || s.startsWith('//') || s.includes('..')) return '/'
+  return /^\/[a-z0-9\-\/]*$/i.test(s) ? s : '/'
+}
+
+async function trackClick(request, env, ctx, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method Not Allowed', { status: 405 })
+  }
+  const to = safeTo(url.searchParams.get('to'))
+  const db = env && env.archipelago_clicks
+  if (db && ctx && ctx.waitUntil) {
+    const stmt = db
+      .prepare(
+        'INSERT INTO clicks (ts, path, utm_source, utm_medium, utm_content, utm_campaign, referrer, country, ua) ' +
+          'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)'
+      )
+      .bind(
+        new Date().toISOString(),
+        to,
+        clip(url.searchParams.get('utm_source')),
+        clip(url.searchParams.get('utm_medium')),
+        clip(url.searchParams.get('utm_content')),
+        clip(url.searchParams.get('utm_campaign')),
+        clip(request.headers.get('referer')),
+        clip(request.cf && request.cf.country, 8),
+        clip(request.headers.get('user-agent'), 160)
+      )
+      .run()
+      .catch(() => {}) // 记录失败不拦跳转
+    ctx.waitUntil(stmt)
+  }
+  return new Response(null, {
+    status: 302,
+    headers: { location: new URL(to, url.origin).toString(), 'cache-control': 'no-store' },
+  })
 }
 
 function matchLangTag(rawTag) {
@@ -229,11 +307,42 @@ function resolveLang(request, url) {
   return { lang: 'zh', setCookie: false }
 }
 
+function resolvePathLang(pathname) {
+  const m = /^\/(zh-tw|en|ja|ko)(?:\/|$)/i.exec(pathname || '')
+  return m ? m[1].toLowerCase() : ''
+}
+
+function resolveNotFoundLang(request, url) {
+  const q = url.searchParams.get('lang')
+  if (q && SUPPORTED_LANGS.includes(q)) return { lang: q, setCookie: true }
+  const pathLang = resolvePathLang(url.pathname)
+  if (pathLang) return { lang: pathLang, setCookie: false }
+  return resolveLang(request, url)
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
+    if (R_RE.test(url.pathname)) return trackClick(request, env, ctx, url)
     const m = CODE_RE.exec(url.pathname)
-    if (!m) return new Response('Not Found', { status: 404 })
+    if (!m) {
+      const { lang, setCookie } = resolveNotFoundLang(request, url)
+      const headers = new Headers({
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-robots-tag': 'noindex',
+        'vary': 'Accept-Language, Cookie',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'strict-origin-when-cross-origin',
+        'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+      })
+      if (setCookie) {
+        headers.set('set-cookie', `qd_lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax`)
+      }
+      return new Response(request.method === 'HEAD' ? null : renderNotFound(lang), { status: 404, headers })
+    }
     if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
 
     const { lang, setCookie } = resolveLang(request, url)
@@ -265,7 +374,10 @@ export default {
       'cache-control': 'no-store', // 码 7 天过期且可作废,落地页不做任何缓存
       'vary': 'Accept-Language, Cookie',
       'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
       'referrer-policy': 'strict-origin-when-cross-origin',
+      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     })
     if (setCookie) {
       headers.set('set-cookie', `qd_lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax`)
@@ -514,4 +626,84 @@ function renderExpired(lang) {
         <a class="go" href="${c.siteHref}">${c.goSite}</a>
       </div>`
   return shell({ lang, state: 'expired', hostLine: '', bodyHtml: body })
+}
+
+function renderNotFound(lang) {
+  const c = COPY[lang] || COPY.zh
+  return `<!doctype html>
+<html lang="${c.htmlLang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#235B52">
+<title>${esc(c.notFoundTitle)}</title>
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<style>
+  * { box-sizing:border-box; margin:0; }
+  body { min-height:100vh; display:flex; flex-direction:column; background:#F9F6EE; color:#17302A;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","PingFang TC","Hiragino Sans","Apple SD Gothic Neo","Microsoft YaHei","Microsoft JhengHei","Malgun Gothic",sans-serif;
+    -webkit-font-smoothing:antialiased; }
+  .top-glow { position:fixed; inset:0 0 auto 0; height:360px; pointer-events:none;
+    background:radial-gradient(ellipse 80% 70% at 50% -10%, rgba(162,216,204,0.28) 0%, rgba(249,246,238,0) 75%); }
+  .head { position:relative; z-index:2; width:100%; max-width:960px; margin:0 auto; padding:22px 24px;
+    display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .brand { display:inline-flex; align-items:center; gap:10px; color:#1F352E; text-decoration:none; font-weight:700; font-size:18px; letter-spacing:.04em; }
+  .brand img { width:32px; height:32px; border-radius:9px; display:block; }
+  .lang-picker { position:relative; }
+  .lang-picker summary { list-style:none; cursor:pointer; user-select:none; white-space:nowrap;
+    font-size:13px; font-weight:500; color:#365048; background:rgba(255,253,248,.9);
+    border:1px solid #E2DDD0; border-radius:999px; padding:6px 13px; }
+  .lang-picker summary::-webkit-details-marker { display:none; }
+  .lang-menu { position:absolute; right:0; top:calc(100% + 6px); min-width:124px; padding:5px;
+    background:#FFFEFA; border:1px solid #E2DDD0; border-radius:12px;
+    box-shadow:0 12px 28px rgba(24,45,39,.12); display:flex; flex-direction:column; gap:2px; z-index:10; }
+  .lang-menu a { display:block; padding:7px 11px; border-radius:8px; font-size:13px; color:#365048; text-decoration:none; white-space:nowrap; }
+  .lang-menu a:hover { background:#EAF4F1; color:#17302A; }
+  .lang-menu a[aria-current="true"] { background:#EAF4F1; color:#235B52; font-weight:600; }
+  main { position:relative; z-index:1; flex:1; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { width:100%; max-width:520px; background:#FFFEFA; border:1px solid #E2DDD0; border-radius:24px;
+    box-shadow:0 16px 40px rgba(24,45,39,.08); padding:44px 36px; text-align:center; }
+  .code { display:inline-block; padding:4px 12px; border-radius:999px; background:#EAF4F1; color:#235B52;
+    font-family:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace; font-size:12px; font-weight:600; letter-spacing:.12em; }
+  h1 { margin-top:18px; font-family:"Songti SC","Songti TC","Hiragino Mincho ProN","AppleMyungjo","STSong",Georgia,serif;
+    font-size:30px; line-height:1.3; font-weight:700; color:#17302A; }
+  p { margin-top:14px; font-size:15px; line-height:1.75; color:#546861; }
+  .actions { margin-top:28px; display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+  .btn-primary, .btn-secondary { display:inline-flex; align-items:center; justify-content:center; min-height:44px;
+    padding:0 22px; border-radius:999px; font-size:14px; font-weight:600; text-decoration:none; }
+  .btn-primary { background:#235B52; color:#fff; }
+  .btn-primary:hover { background:#1C4B43; }
+  .btn-secondary { background:#fff; color:#235B52; border:1px solid #CBE0DA; }
+  .btn-secondary:hover { background:#EAF4F1; }
+  footer { position:relative; z-index:1; text-align:center; padding:18px 24px 28px; font-size:12px; color:#6B7D76; }
+  @media (max-width:520px) {
+    .card { padding:34px 22px; border-radius:20px; }
+    h1 { font-size:25px; }
+  }
+</style>
+</head>
+<body>
+<div class="top-glow" aria-hidden="true"></div>
+<header class="head">
+  <a class="brand" href="${c.siteHref}">
+    <img src="/assets/favicon.png" width="32" height="32" alt="">
+    <span>${esc(c.brand.replace(/\s+/g, ''))}</span>
+  </a>
+  ${buildLangMenuHtml(lang, 'lang-nf')}
+</header>
+<main>
+  <section class="card" aria-labelledby="nf-title">
+    <div class="code">404</div>
+    <h1 id="nf-title">${esc(c.notFoundHeading)}</h1>
+    <p>${esc(c.notFoundDesc)}</p>
+    <div class="actions">
+      <a class="btn-primary" href="${c.siteHref}">${esc(c.notFoundHome)}</a>
+      <a class="btn-secondary" href="${c.dlHref}">${esc(c.notFoundDownload)}</a>
+    </div>
+  </section>
+</main>
+<footer>${esc(c.brand.replace(/\s+/g, ''))} · ${esc(c.tagline)}</footer>
+</body>
+</html>`
 }

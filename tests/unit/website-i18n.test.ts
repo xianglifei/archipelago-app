@@ -215,11 +215,18 @@ describe('官网五语(简/繁/英/日/韩):静态元数据与资源契约', () 
         href: m[1] ?? '',
         label: (m[2] ?? '').trim(),
       }))
+      const base = locale.prefix ? `/${locale.prefix}` : '/'
       expect(anchors).toEqual([
         { href: 'mailto:support@qundao.app', label: 'support@qundao.app' },
-        { href: 'terms.html', label: locale.termsLabel },
-        { href: 'privacy.html', label: locale.privacyLabel },
+        { href: `${base}terms`, label: locale.termsLabel },
+        { href: `${base}privacy`, label: locale.privacyLabel },
       ])
+    })
+
+    it.each(pages)(`[${locale.code}] %s 站内链接与语言跳转表统一使用无 .html 规范路径`, (file) => {
+      const html = readSiteFile(file).replace(/<!--[\s\S]*?-->/g, '')
+      expect(html).not.toMatch(/href="[^"]*\.html(?:[#?][^"]*)?"/)
+      expect(html).not.toMatch(/'\/(?:(?:zh-tw|en|ja|ko)\/)?(?:pricing|download|whatsnew|terms|privacy)\.html'/)
     })
   }
 
@@ -335,11 +342,11 @@ describe('官网五语自动判断与手动偏好持久化(head 内联脚本)', 
     expect(runHeadScript('index.html', { languages: ['es-ES', 'zh-TW'] }).redirects).toEqual(['/zh-tw/'])
   })
 
-  it('各子页自动跳转保持对应目标语言子页路径', () => {
-    expect(runHeadScript('pricing.html', { languages: ['en-US'] }).redirects).toEqual(['/en/pricing.html'])
-    expect(runHeadScript('download.html', { languages: ['ja-JP'] }).redirects).toEqual(['/ja/download.html'])
-    expect(runHeadScript('whatsnew.html', { languages: ['ko-KR'] }).redirects).toEqual(['/ko/whatsnew.html'])
-    expect(runHeadScript('terms.html', { languages: ['zh-TW'] }).redirects).toEqual(['/zh-tw/terms.html'])
+  it('各子页自动跳转保持对应目标语言子页路径(无 .html 规范路径)', () => {
+    expect(runHeadScript('pricing.html', { languages: ['en-US'] }).redirects).toEqual(['/en/pricing'])
+    expect(runHeadScript('download.html', { languages: ['ja-JP'] }).redirects).toEqual(['/ja/download'])
+    expect(runHeadScript('whatsnew.html', { languages: ['ko-KR'] }).redirects).toEqual(['/ko/whatsnew'])
+    expect(runHeadScript('terms.html', { languages: ['zh-TW'] }).redirects).toEqual(['/zh-tw/terms'])
   })
 
   it('手动保存的偏好(localStorage)优先于浏览器语言', () => {
@@ -388,7 +395,7 @@ describe('官网五语自动判断与手动偏好持久化(head 内联脚本)', 
     })
     expect(forced.getStored()).toBe('ko')
     expect(forced.getCookie()).toContain('qd_lang=ko')
-    expect(forced.redirects).toEqual(['/ko/pricing.html?tab=1#faq-title'])
+    expect(forced.redirects).toEqual(['/ko/pricing?tab=1#faq-title'])
   })
 
   it('点击手动切换链接时把目标语言写入 localStorage 与 cookie', () => {
